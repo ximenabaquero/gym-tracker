@@ -1,0 +1,176 @@
+import { useState } from "react";
+import { useGym } from "../../context/GymContext.jsx";
+import { RUTINA_DEFAULT, DIAS, COLORES_PRESET } from "../../constants/rutina.js";
+import DiaSelector from "./DiaSelector.jsx";
+import EjercicioEditForm from "./EjercicioEditForm.jsx";
+
+export default function RutinaEditor() {
+  const { rutinaEdit, setRutinaEdit, guardarRutina, cancelarEdicion } = useGym();
+  const firstActiveDay = DIAS.find((d) => rutinaEdit[d]?.ejercicios?.length > 0) || DIAS[0];
+  const [diaEdicion, setDiaEdicion] = useState(firstActiveDay);
+
+  function updateEjercicio(idx, campo, valor) {
+    setRutinaEdit((prev) => {
+      const next = JSON.parse(JSON.stringify(prev));
+      if (campo === "nombre") {
+        next[diaEdicion].ejercicios[idx].nombre = valor;
+      } else {
+        next[diaEdicion].ejercicios[idx][campo] = Math.max(1, parseInt(valor) || 1);
+      }
+      return next;
+    });
+  }
+
+  function updateDia(campo, valor) {
+    setRutinaEdit((prev) => {
+      const next = JSON.parse(JSON.stringify(prev));
+      next[diaEdicion][campo] = valor;
+      return next;
+    });
+  }
+
+  function addEjercicio() {
+    setRutinaEdit((prev) => {
+      const next = JSON.parse(JSON.stringify(prev));
+      next[diaEdicion].ejercicios.push({ nombre: "Nuevo ejercicio", series: 3, reps: 12 });
+      return next;
+    });
+  }
+
+  function removeEjercicio(idx) {
+    setRutinaEdit((prev) => {
+      const next = JSON.parse(JSON.stringify(prev));
+      next[diaEdicion].ejercicios.splice(idx, 1);
+      return next;
+    });
+  }
+
+  function toggleDescanso() {
+    setRutinaEdit((prev) => {
+      const next = JSON.parse(JSON.stringify(prev));
+      if (next[diaEdicion].ejercicios.length > 0) {
+        next[diaEdicion]._saved = next[diaEdicion].ejercicios;
+        next[diaEdicion].ejercicios = [];
+      } else {
+        next[diaEdicion].ejercicios = next[diaEdicion]._saved || RUTINA_DEFAULT[diaEdicion]?.ejercicios || [];
+        delete next[diaEdicion]._saved;
+      }
+      return next;
+    });
+  }
+
+  const dia = rutinaEdit[diaEdicion];
+  const esDescanso = dia?.ejercicios?.length === 0;
+  const color = dia?.color || "#888";
+
+  return (
+    <div style={{ paddingBottom: 40 }}>
+      <DiaSelector rutinaEdit={rutinaEdit} diaEdicion={diaEdicion} onSelect={setDiaEdicion} />
+
+      <div style={{ padding: "20px 24px", maxWidth: 600, margin: "0 auto" }}>
+        {/* Nombre del día y color */}
+        <div style={{ marginBottom: 20 }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 14, gap: 12 }}>
+            <div style={{ flex: 1 }}>
+              <p style={{ fontSize: 11, color: "var(--text-3)", fontFamily: "'Space Mono', monospace", letterSpacing: 1, textTransform: "uppercase", marginBottom: 8 }}>
+                {diaEdicion}
+              </p>
+              <input
+                value={dia?.label || ""}
+                onChange={(e) => updateDia("label", e.target.value)}
+                placeholder="Nombre del día (ej: Legs 🍑)"
+                style={{
+                  width: "100%", background: "var(--surface-hi)", border: "1px solid var(--border-hi)",
+                  borderRadius: 10, color: "var(--text-1)", padding: "11px 12px",
+                  fontSize: 15, fontFamily: "'DM Sans', sans-serif", outline: "none",
+                }}
+              />
+            </div>
+            <button
+              onClick={toggleDescanso}
+              style={{
+                background: esDescanso ? "var(--surface-hi)" : "transparent",
+                border: "1px solid " + (esDescanso ? "var(--border-hi)" : "var(--border)"),
+                borderRadius: 12, padding: "11px 16px", minHeight: 46,
+                color: esDescanso ? "var(--text-1)" : "var(--text-3)",
+                fontSize: 13, cursor: "pointer",
+                fontFamily: "'DM Sans', sans-serif", whiteSpace: "nowrap",
+              }}
+            >
+              {esDescanso ? "😴 descanso" : "marcar descanso"}
+            </button>
+          </div>
+          {/* Color picker */}
+          <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+            {COLORES_PRESET.map((c) => (
+              <button
+                key={c}
+                onClick={() => updateDia("color", c)}
+                style={{
+                  width: 32, height: 32, borderRadius: "50%",
+                  background: c, cursor: "pointer",
+                  border: dia?.color === c ? "3px solid var(--text-1)" : "3px solid transparent",
+                  outline: dia?.color === c ? "2px solid " + c + "66" : "none",
+                  outlineOffset: 2,
+                }}
+              />
+            ))}
+          </div>
+        </div>
+
+        {esDescanso ? (
+          <div style={{ textAlign: "center", padding: "50px 0", color: "var(--text-3)" }}>
+            <p style={{ fontSize: 48, marginBottom: 12 }}>😴</p>
+            <p style={{ fontFamily: "'Space Mono', monospace", fontSize: 13, letterSpacing: 1 }}>DÍA DE DESCANSO</p>
+          </div>
+        ) : (
+          <>
+            {dia?.ejercicios?.map((ej, idx) => (
+              <EjercicioEditForm
+                key={idx}
+                ej={ej}
+                idx={idx}
+                onUpdate={updateEjercicio}
+                onRemove={removeEjercicio}
+              />
+            ))}
+            <button
+              onClick={addEjercicio}
+              style={{
+                width: "100%", background: color + "12",
+                border: "1.5px dashed " + color + "66",
+                borderRadius: 14, padding: "14px",
+                color: color, cursor: "pointer",
+                fontSize: 14, fontFamily: "'DM Sans', sans-serif", fontWeight: 500,
+                marginTop: 4, marginBottom: 20, minHeight: 50,
+              }}
+            >+ agregar ejercicio</button>
+          </>
+        )}
+
+        {/* Guardar / Cancelar */}
+        <div style={{ display: "flex", gap: 10, marginTop: 8 }}>
+          <button
+            onClick={cancelarEdicion}
+            style={{
+              flex: 1, background: "var(--surface)", border: "1px solid var(--border)",
+              borderRadius: 14, padding: "15px",
+              color: "var(--text-2)", cursor: "pointer", fontSize: 14,
+              fontFamily: "'DM Sans', sans-serif",
+            }}
+          >cancelar</button>
+          <button
+            onClick={guardarRutina}
+            style={{
+              flex: 2, background: color, border: "none",
+              borderRadius: 14, padding: "15px",
+              color: "var(--on-accent)", cursor: "pointer", fontSize: 14,
+              fontWeight: 700, fontFamily: "'DM Sans', sans-serif",
+              boxShadow: "0 4px 16px " + color + "44",
+            }}
+          >guardar rutina</button>
+        </div>
+      </div>
+    </div>
+  );
+}

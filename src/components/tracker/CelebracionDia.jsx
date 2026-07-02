@@ -1,0 +1,38 @@
+import { useGym } from "../../context/GymContext.jsx";
+
+export default function CelebracionDia() {
+  const { rutina, diaActivo, progresoDia, volumenDia, streak, compartir } = useGym();
+  const diaData = rutina[diaActivo];
+  const prog = progresoDia(diaActivo);
+  const vol = volumenDia(diaActivo);
+
+  const completo = prog && prog.pct === 100 && diaData?.ejercicios.length > 0;
+  if (!completo) return null;
+
+  return (
+    <div className="celeb" style={{
+      background: `linear-gradient(135deg, ${diaData.color}22, ${diaData.color}0d)`,
+      border: `1px solid ${diaData.color}55`, borderRadius: 20,
+      padding: "22px 20px", marginBottom: 18, textAlign: "center",
+    }}>
+      <div style={{ fontSize: 44, marginBottom: 6 }}>🎉</div>
+      <p style={{ fontFamily: "'Space Mono', monospace", fontSize: 17, fontWeight: 700, color: diaData.color, letterSpacing: 0.5 }}>
+        ¡Día completado!
+      </p>
+      <p style={{ fontSize: 13, color: "var(--text-2)", marginTop: 6 }}>
+        {vol ? `${vol.toLocaleString("es")} kg movidos` : "Buen trabajo"}
+        {streak > 0 ? `  ·  🔥 ${streak} ${streak === 1 ? "semana" : "semanas"}` : ""}
+      </p>
+      <button
+        onClick={compartir}
+        style={{
+          marginTop: 14, background: diaData.color, border: "none",
+          borderRadius: 12, padding: "12px 24px", color: "var(--on-accent)",
+          fontWeight: 700, fontSize: 14, cursor: "pointer",
+          fontFamily: "'DM Sans', sans-serif", minHeight: 46,
+          boxShadow: `0 4px 16px ${diaData.color}44`,
+        }}
+      >Compartir resumen →</button>
+    </div>
+  );
+}

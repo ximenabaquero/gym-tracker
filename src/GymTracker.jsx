@@ -488,32 +488,32 @@ function RutinaEditor({ rutinaEdit, onChange, onSave, onCancel }) {
                 <div style={{ display: "flex", gap: 16, alignItems: "center" }}>
                   <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
                     <span style={{ fontSize: 11, color: "#555" }}>series</span>
-                    <input
-                      type="number" min="1" max="10"
-                      value={ej.series}
-                      onChange={(e) => updateEjercicio(idx, "series", e.target.value)}
-                      style={{
-                        width: 52, background: "#1e1e2e", border: "1px solid #333",
-                        borderRadius: 8, color: "#f0f0f5", padding: "5px",
-                        fontSize: 13, fontFamily: "'Space Mono', monospace",
-                        textAlign: "center", outline: "none",
-                      }}
-                    />
+                    <div style={{ display: "flex", alignItems: "center", background: "#1e1e2e", border: "1px solid #333", borderRadius: 8, overflow: "hidden" }}>
+                      <button
+                        onClick={() => updateEjercicio(idx, "series", Math.max(1, ej.series - 1))}
+                        style={{ background: "none", border: "none", color: "#888", fontSize: 16, padding: "5px 8px", cursor: "pointer", lineHeight: 1 }}
+                      >−</button>
+                      <span style={{ color: "#f0f0f5", fontSize: 13, fontFamily: "'Space Mono', monospace", minWidth: 22, textAlign: "center" }}>{ej.series}</span>
+                      <button
+                        onClick={() => updateEjercicio(idx, "series", Math.min(10, ej.series + 1))}
+                        style={{ background: "none", border: "none", color: "#888", fontSize: 16, padding: "5px 8px", cursor: "pointer", lineHeight: 1 }}
+                      >+</button>
+                    </div>
                   </div>
                   <span style={{ color: "#333" }}>×</span>
                   <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
                     <span style={{ fontSize: 11, color: "#555" }}>reps</span>
-                    <input
-                      type="number" min="1" max="100"
-                      value={ej.reps}
-                      onChange={(e) => updateEjercicio(idx, "reps", e.target.value)}
-                      style={{
-                        width: 52, background: "#1e1e2e", border: "1px solid #333",
-                        borderRadius: 8, color: "#f0f0f5", padding: "5px",
-                        fontSize: 13, fontFamily: "'Space Mono', monospace",
-                        textAlign: "center", outline: "none",
-                      }}
-                    />
+                    <div style={{ display: "flex", alignItems: "center", background: "#1e1e2e", border: "1px solid #333", borderRadius: 8, overflow: "hidden" }}>
+                      <button
+                        onClick={() => updateEjercicio(idx, "reps", Math.max(1, ej.reps - 1))}
+                        style={{ background: "none", border: "none", color: "#888", fontSize: 16, padding: "5px 8px", cursor: "pointer", lineHeight: 1 }}
+                      >−</button>
+                      <span style={{ color: "#f0f0f5", fontSize: 13, fontFamily: "'Space Mono', monospace", minWidth: 22, textAlign: "center" }}>{ej.reps}</span>
+                      <button
+                        onClick={() => updateEjercicio(idx, "reps", Math.min(100, ej.reps + 1))}
+                        style={{ background: "none", border: "none", color: "#888", fontSize: 16, padding: "5px 8px", cursor: "pointer", lineHeight: 1 }}
+                      >+</button>
+                    </div>
                   </div>
                 </div>
               </div>

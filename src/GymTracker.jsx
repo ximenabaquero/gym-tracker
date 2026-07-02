@@ -145,22 +145,28 @@ function calcularStreak(registros, rutina) {
   return streak;
 }
 
+// Formatea un número de peso quitando ceros/decimales innecesarios (22.5 -> "22.5", 20.0 -> "20")
+function fmtPeso(n) {
+  const v = Math.round(n * 100) / 100;
+  return String(v);
+}
+
 function Sparkline({ values, color }) {
   const nonNull = values.filter((v) => v !== null);
   if (nonNull.length < 2) {
     return (
-      <span style={{ fontSize: 11, color: "#444", fontFamily: "'Space Mono', monospace" }}>
+      <span style={{ fontSize: 12, color: "var(--text-faint)", fontFamily: "'Space Mono', monospace" }}>
         {nonNull.length === 1 ? nonNull[0] + "kg" : "—"}
       </span>
     );
   }
-  const w = 80, h = 28;
+  const w = 88, h = 32;
   const min = Math.min(...nonNull);
   const max = Math.max(...nonNull);
   const range = max - min || 1;
   const pts = values.map((v, i) => ({
     x: (i / (values.length - 1)) * w,
-    y: v === null ? null : h - ((v - min) / range) * (h - 6) - 3,
+    y: v === null ? null : h - ((v - min) / range) * (h - 8) - 4,
     v,
   }));
   const valid = pts.filter((p) => p.y !== null);
@@ -168,15 +174,15 @@ function Sparkline({ values, color }) {
   const last = valid[valid.length - 1];
   const prev = valid[valid.length - 2];
   const trend = last.v > prev.v ? "↑" : last.v < prev.v ? "↓" : "—";
-  const trendColor = trend === "↑" ? "#4ade80" : trend === "↓" ? "#f87171" : "#555";
+  const trendColor = trend === "↑" ? "var(--pos)" : trend === "↓" ? "var(--neg)" : "var(--text-faint)";
   return (
-    <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+    <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
       <svg width={w} height={h}>
-        <path d={d} fill="none" stroke={color + "50"} strokeWidth={1} />
-        <path d={d} fill="none" stroke={color} strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" />
-        {last && <circle cx={last.x} cy={last.y} r={2.5} fill={color} />}
+        <path d={d} fill="none" stroke={color + "40"} strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" />
+        <path d={d} fill="none" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+        {last && <circle cx={last.x} cy={last.y} r={3} fill={color} />}
       </svg>
-      <span style={{ fontSize: 11, color: trendColor, fontFamily: "'Space Mono', monospace", minWidth: 14 }}>
+      <span style={{ fontSize: 14, fontWeight: 700, color: trendColor, fontFamily: "'Space Mono', monospace", minWidth: 16 }}>
         {trend}
       </span>
     </div>
@@ -191,38 +197,38 @@ function HistorialView({ rutina, registros, semana }) {
   return (
     <div style={{ padding: "24px", maxWidth: 600, margin: "0 auto" }}>
       {/* Navegación de semanas */}
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 24 }}>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 24, gap: 8 }}>
         <button
           onClick={() => semanaIdx > 0 && setSemanaIdx((i) => i - 1)}
           style={{
-            background: "none", border: "1px solid #1e1e2e", borderRadius: 8,
-            color: semanaIdx > 0 ? "#888" : "#333",
+            background: "var(--surface)", border: "1px solid var(--border)", borderRadius: 12,
+            color: semanaIdx > 0 ? "var(--text-2)" : "var(--text-faint)",
             cursor: semanaIdx > 0 ? "pointer" : "default",
-            padding: "6px 14px", fontSize: 12, fontFamily: "'DM Sans', sans-serif",
+            padding: "10px 16px", fontSize: 13, fontFamily: "'DM Sans', sans-serif", minHeight: 44,
           }}
         >← anterior</button>
         <div style={{ textAlign: "center" }}>
-          <p style={{ fontSize: 10, color: "#555", fontFamily: "'Space Mono', monospace", letterSpacing: 1, textTransform: "uppercase" }}>
+          <p style={{ fontSize: 10, color: "var(--text-3)", fontFamily: "'Space Mono', monospace", letterSpacing: 1, textTransform: "uppercase" }}>
             {semanaActual === semana ? "esta semana" : "semana del"}
           </p>
-          <p style={{ fontSize: 13, color: "#ccc", fontFamily: "'Space Mono', monospace", marginTop: 2 }}>
+          <p style={{ fontSize: 14, color: "var(--text-1)", fontFamily: "'Space Mono', monospace", marginTop: 2 }}>
             {semanaActual}
           </p>
         </div>
         <button
           onClick={() => semanaIdx < weeks.length - 1 && setSemanaIdx((i) => i + 1)}
           style={{
-            background: "none", border: "1px solid #1e1e2e", borderRadius: 8,
-            color: semanaIdx < weeks.length - 1 ? "#888" : "#333",
+            background: "var(--surface)", border: "1px solid var(--border)", borderRadius: 12,
+            color: semanaIdx < weeks.length - 1 ? "var(--text-2)" : "var(--text-faint)",
             cursor: semanaIdx < weeks.length - 1 ? "pointer" : "default",
-            padding: "6px 14px", fontSize: 12, fontFamily: "'DM Sans', sans-serif",
+            padding: "10px 16px", fontSize: 13, fontFamily: "'DM Sans', sans-serif", minHeight: 44,
           }}
         >siguiente →</button>
       </div>
 
       {/* Grid de días completados */}
       <div style={{ marginBottom: 28 }}>
-        <p style={{ fontFamily: "'Space Mono', monospace", fontSize: 10, letterSpacing: 2, color: "#444", marginBottom: 10, textTransform: "uppercase" }}>
+        <p style={{ fontFamily: "'Space Mono', monospace", fontSize: 11, letterSpacing: 2, color: "var(--text-3)", marginBottom: 12, textTransform: "uppercase" }}>
           Completado esa semana
         </p>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(7, 1fr)", gap: 6 }}>
@@ -231,8 +237,8 @@ function HistorialView({ rutina, registros, semana }) {
             const color = rutina[dia]?.color || "#888";
             if (!ejs.length) return (
               <div key={dia} style={{ textAlign: "center" }}>
-                <div style={{ width: "100%", aspectRatio: "1", borderRadius: 8, background: "#1e1e2e" }} />
-                <span style={{ fontSize: 8, color: "#333", fontFamily: "'Space Mono', monospace" }}>{dia.slice(0, 3)}</span>
+                <div style={{ width: "100%", aspectRatio: "1", borderRadius: 10, background: "var(--surface)", border: "1px solid var(--border)" }} />
+                <span style={{ fontSize: 10, color: "var(--text-faint)", fontFamily: "'Space Mono', monospace" }}>{dia.slice(0, 3)}</span>
               </div>
             );
             let total = 0, done = 0;
@@ -246,15 +252,16 @@ function HistorialView({ rutina, registros, semana }) {
             return (
               <div key={dia} style={{ textAlign: "center" }}>
                 <div style={{
-                  width: "100%", aspectRatio: "1", borderRadius: 8,
-                  background: pct === 1 ? color : pct > 0 ? color + "33" : "#14141c",
+                  width: "100%", aspectRatio: "1", borderRadius: 10,
+                  background: pct === 1 ? color : pct > 0 ? color + "26" : "var(--surface)",
+                  border: pct > 0 ? "1px solid transparent" : "1px solid var(--border)",
                   display: "flex", alignItems: "center", justifyContent: "center",
-                  fontSize: 10, color: pct === 1 ? "#0a0a0f" : color,
+                  fontSize: 11, fontWeight: 700, color: pct === 1 ? "var(--on-accent)" : color,
                   fontFamily: "'Space Mono', monospace",
                 }}>
                   {pct === 1 ? "✓" : pct > 0 ? Math.round(pct * 100) + "%" : ""}
                 </div>
-                <span style={{ fontSize: 8, color: "#333", fontFamily: "'Space Mono', monospace" }}>{dia.slice(0, 3)}</span>
+                <span style={{ fontSize: 10, color: "var(--text-faint)", fontFamily: "'Space Mono', monospace" }}>{dia.slice(0, 3)}</span>
               </div>
             );
           })}
@@ -262,14 +269,14 @@ function HistorialView({ rutina, registros, semana }) {
       </div>
 
       {/* Sparklines por ejercicio */}
-      <p style={{ fontFamily: "'Space Mono', monospace", fontSize: 10, letterSpacing: 2, color: "#444", marginBottom: 12, textTransform: "uppercase" }}>
+      <p style={{ fontFamily: "'Space Mono', monospace", fontSize: 11, letterSpacing: 2, color: "var(--text-3)", marginBottom: 12, textTransform: "uppercase" }}>
         Progresión de peso (8 semanas)
       </p>
       {DIAS.filter((d) => rutina[d]?.ejercicios?.length > 0).map((dia) => {
         const color = rutina[dia].color;
         return (
-          <div key={dia} style={{ background: "#14141c", borderRadius: 12, padding: "14px 16px", marginBottom: 10, border: "1px solid #1e1e2e" }}>
-            <p style={{ fontSize: 10, fontFamily: "'Space Mono', monospace", color, letterSpacing: 1, marginBottom: 10, textTransform: "uppercase" }}>
+          <div key={dia} style={{ background: "var(--surface)", borderRadius: 16, padding: "16px 18px", marginBottom: 12, border: "1px solid var(--border)", boxShadow: "var(--shadow-sm)" }}>
+            <p style={{ fontSize: 11, fontFamily: "'Space Mono', monospace", color, letterSpacing: 1, marginBottom: 12, textTransform: "uppercase", fontWeight: 700 }}>
               {dia} — {rutina[dia].label}
             </p>
             {rutina[dia].ejercicios.map((ej) => {
@@ -277,12 +284,12 @@ function HistorialView({ rutina, registros, semana }) {
               const lastVal = vals.filter((v) => v !== null).slice(-1)[0];
               return (
                 <div key={ej.nombre} style={{
-                  display: "flex", alignItems: "center", justifyContent: "space-between",
-                  paddingBottom: 8, marginBottom: 8, borderBottom: "1px solid #1a1a2a",
+                  display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12,
+                  paddingBottom: 10, marginBottom: 10, borderBottom: "1px solid var(--border)",
                 }}>
-                  <div>
-                    <p style={{ fontSize: 13, color: "#c0c0d0" }}>{ej.nombre}</p>
-                    <p style={{ fontSize: 11, color: "#444", marginTop: 1 }}>
+                  <div style={{ minWidth: 0 }}>
+                    <p style={{ fontSize: 14, color: "var(--text-1)" }}>{ej.nombre}</p>
+                    <p style={{ fontSize: 12, color: "var(--text-3)", marginTop: 2 }}>
                       {lastVal != null ? lastVal + " kg max" : "sin datos"}
                     </p>
                   </div>
@@ -303,15 +310,15 @@ function HistorialView({ rutina, registros, semana }) {
         if (!notes.length) return null;
         return (
           <div style={{ marginTop: 16 }}>
-            <p style={{ fontFamily: "'Space Mono', monospace", fontSize: 10, letterSpacing: 2, color: "#444", marginBottom: 10, textTransform: "uppercase" }}>
+            <p style={{ fontFamily: "'Space Mono', monospace", fontSize: 11, letterSpacing: 2, color: "var(--text-3)", marginBottom: 10, textTransform: "uppercase" }}>
               Notas de esa semana
             </p>
             {notes.map(({ dia, nota }) => (
-              <div key={dia} style={{ background: "#14141c", borderRadius: 10, padding: "10px 14px", marginBottom: 8, border: "1px solid #1e1e2e" }}>
-                <p style={{ fontSize: 9, color: rutina[dia]?.color, fontFamily: "'Space Mono', monospace", letterSpacing: 1, marginBottom: 4 }}>
+              <div key={dia} style={{ background: "var(--surface)", borderRadius: 12, padding: "12px 16px", marginBottom: 8, border: "1px solid var(--border)" }}>
+                <p style={{ fontSize: 10, color: rutina[dia]?.color, fontFamily: "'Space Mono', monospace", letterSpacing: 1, marginBottom: 5, fontWeight: 700 }}>
                   {dia}
                 </p>
-                <p style={{ fontSize: 13, color: "#888", lineHeight: 1.5 }}>{nota}</p>
+                <p style={{ fontSize: 14, color: "var(--text-2)", lineHeight: 1.5 }}>{nota}</p>
               </div>
             ))}
           </div>
@@ -382,7 +389,7 @@ function RutinaEditor({ rutinaEdit, onChange, onSave, onCancel }) {
   return (
     <div style={{ paddingBottom: 40 }}>
       {/* Selector de día */}
-      <div style={{ display: "flex", gap: 6, padding: "12px 24px", overflowX: "auto", borderBottom: "1px solid #1a1a2e" }}>
+      <div style={{ display: "flex", gap: 8, padding: "14px 24px", overflowX: "auto", borderBottom: "1px solid var(--border)" }}>
         {DIAS.map((d) => {
           const isActive = d === diaEdicion;
           const c = rutinaEdit[d]?.color || "#888";
@@ -391,12 +398,12 @@ function RutinaEditor({ rutinaEdit, onChange, onSave, onCancel }) {
               key={d}
               onClick={() => setDiaEdicion(d)}
               style={{
-                background: isActive ? c : "#14141c",
-                color: isActive ? "#0a0a0f" : c,
-                border: "2px solid transparent",
-                borderRadius: 10, padding: "8px 12px",
-                cursor: "pointer", minWidth: "fit-content",
-                fontFamily: "'Space Mono', monospace", fontSize: 10,
+                background: isActive ? c : "var(--surface)",
+                color: isActive ? "var(--on-accent)" : c,
+                border: "1px solid " + (isActive ? "transparent" : "var(--border)"),
+                borderRadius: 12, padding: "10px 14px",
+                cursor: "pointer", minWidth: "fit-content", minHeight: 44,
+                fontFamily: "'Space Mono', monospace", fontSize: 11,
                 fontWeight: 700, letterSpacing: 1,
               }}
             >
@@ -409,9 +416,9 @@ function RutinaEditor({ rutinaEdit, onChange, onSave, onCancel }) {
       <div style={{ padding: "20px 24px", maxWidth: 600, margin: "0 auto" }}>
         {/* Nombre del día y color */}
         <div style={{ marginBottom: 20 }}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 12 }}>
-            <div style={{ flex: 1, marginRight: 12 }}>
-              <p style={{ fontSize: 10, color: "#555", fontFamily: "'Space Mono', monospace", letterSpacing: 1, textTransform: "uppercase", marginBottom: 6 }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 14, gap: 12 }}>
+            <div style={{ flex: 1 }}>
+              <p style={{ fontSize: 11, color: "var(--text-3)", fontFamily: "'Space Mono', monospace", letterSpacing: 1, textTransform: "uppercase", marginBottom: 8 }}>
                 {diaEdicion}
               </p>
               <input
@@ -419,20 +426,20 @@ function RutinaEditor({ rutinaEdit, onChange, onSave, onCancel }) {
                 onChange={(e) => updateDia("label", e.target.value)}
                 placeholder="Nombre del día (ej: Legs 🍑)"
                 style={{
-                  width: "100%", background: "#1e1e2e", border: "1px solid #333",
-                  borderRadius: 8, color: "#f0f0f5", padding: "8px 10px",
-                  fontSize: 14, fontFamily: "'DM Sans', sans-serif", outline: "none",
+                  width: "100%", background: "var(--surface-hi)", border: "1px solid var(--border-hi)",
+                  borderRadius: 10, color: "var(--text-1)", padding: "11px 12px",
+                  fontSize: 15, fontFamily: "'DM Sans', sans-serif", outline: "none",
                 }}
               />
             </div>
             <button
               onClick={toggleDescanso}
               style={{
-                background: esDescanso ? "#1e1e2e" : "transparent",
-                border: "1px solid " + (esDescanso ? "#555" : "#2a2a3a"),
-                borderRadius: 10, padding: "8px 14px",
-                color: esDescanso ? "#f0f0f5" : "#555",
-                fontSize: 12, cursor: "pointer",
+                background: esDescanso ? "var(--surface-hi)" : "transparent",
+                border: "1px solid " + (esDescanso ? "var(--border-hi)" : "var(--border)"),
+                borderRadius: 12, padding: "11px 16px", minHeight: 46,
+                color: esDescanso ? "var(--text-1)" : "var(--text-3)",
+                fontSize: 13, cursor: "pointer",
                 fontFamily: "'DM Sans', sans-serif", whiteSpace: "nowrap",
               }}
             >
@@ -440,15 +447,15 @@ function RutinaEditor({ rutinaEdit, onChange, onSave, onCancel }) {
             </button>
           </div>
           {/* Color picker */}
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
             {COLORES_PRESET.map((c) => (
               <button
                 key={c}
                 onClick={() => updateDia("color", c)}
                 style={{
-                  width: 26, height: 26, borderRadius: "50%",
+                  width: 32, height: 32, borderRadius: "50%",
                   background: c, cursor: "pointer",
-                  border: dia?.color === c ? "2px solid #fff" : "2px solid transparent",
+                  border: dia?.color === c ? "3px solid var(--text-1)" : "3px solid transparent",
                   outline: dia?.color === c ? "2px solid " + c + "66" : "none",
                   outlineOffset: 2,
                 }}
@@ -458,60 +465,60 @@ function RutinaEditor({ rutinaEdit, onChange, onSave, onCancel }) {
         </div>
 
         {esDescanso ? (
-          <div style={{ textAlign: "center", padding: "40px 0", color: "#333" }}>
-            <p style={{ fontSize: 40, marginBottom: 10 }}>😴</p>
-            <p style={{ fontFamily: "'Space Mono', monospace", fontSize: 12, letterSpacing: 1 }}>DÍA DE DESCANSO</p>
+          <div style={{ textAlign: "center", padding: "50px 0", color: "var(--text-3)" }}>
+            <p style={{ fontSize: 48, marginBottom: 12 }}>😴</p>
+            <p style={{ fontFamily: "'Space Mono', monospace", fontSize: 13, letterSpacing: 1 }}>DÍA DE DESCANSO</p>
           </div>
         ) : (
           <>
             {dia?.ejercicios?.map((ej, idx) => (
-              <div key={idx} style={{ background: "#14141c", borderRadius: 14, padding: "14px 16px", marginBottom: 10, border: "1px solid #1e1e2e" }}>
-                <div style={{ display: "flex", gap: 8, marginBottom: 10 }}>
+              <div key={idx} style={{ background: "var(--surface)", borderRadius: 16, padding: "16px", marginBottom: 12, border: "1px solid var(--border)", boxShadow: "var(--shadow-sm)" }}>
+                <div style={{ display: "flex", gap: 10, marginBottom: 12 }}>
                   <input
                     value={ej.nombre}
                     onChange={(e) => updateEjercicio(idx, "nombre", e.target.value)}
                     style={{
-                      flex: 1, background: "#1e1e2e", border: "1px solid #333",
-                      borderRadius: 8, color: "#f0f0f5", padding: "7px 10px",
-                      fontSize: 13, fontFamily: "'DM Sans', sans-serif", outline: "none",
+                      flex: 1, background: "var(--surface-hi)", border: "1px solid var(--border-hi)",
+                      borderRadius: 10, color: "var(--text-1)", padding: "10px 12px",
+                      fontSize: 14, fontFamily: "'DM Sans', sans-serif", outline: "none",
                     }}
                   />
                   <button
                     onClick={() => removeEjercicio(idx)}
                     style={{
-                      background: "none", border: "1px solid #2a1a1a",
-                      borderRadius: 8, color: "#663333", cursor: "pointer",
-                      padding: "7px 10px", fontSize: 13,
+                      background: "transparent", border: "1px solid var(--border-hi)",
+                      borderRadius: 10, color: "var(--neg)", cursor: "pointer",
+                      padding: "10px 13px", fontSize: 15, minHeight: 44,
                     }}
                   >✕</button>
                 </div>
-                <div style={{ display: "flex", gap: 16, alignItems: "center" }}>
-                  <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                    <span style={{ fontSize: 11, color: "#555" }}>series</span>
-                    <div style={{ display: "flex", alignItems: "center", background: "#1e1e2e", border: "1px solid #333", borderRadius: 8, overflow: "hidden" }}>
+                <div style={{ display: "flex", gap: 18, alignItems: "center" }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                    <span style={{ fontSize: 12, color: "var(--text-3)" }}>series</span>
+                    <div style={{ display: "flex", alignItems: "center", background: "var(--surface-hi)", border: "1px solid var(--border-hi)", borderRadius: 10, overflow: "hidden" }}>
                       <button
                         onClick={() => updateEjercicio(idx, "series", Math.max(1, ej.series - 1))}
-                        style={{ background: "none", border: "none", color: "#888", fontSize: 16, padding: "5px 8px", cursor: "pointer", lineHeight: 1 }}
+                        style={{ background: "none", border: "none", color: "var(--text-2)", fontSize: 18, padding: "8px 12px", cursor: "pointer", lineHeight: 1 }}
                       >−</button>
-                      <span style={{ color: "#f0f0f5", fontSize: 13, fontFamily: "'Space Mono', monospace", minWidth: 22, textAlign: "center" }}>{ej.series}</span>
+                      <span style={{ color: "var(--text-1)", fontSize: 14, fontFamily: "'Space Mono', monospace", minWidth: 24, textAlign: "center" }}>{ej.series}</span>
                       <button
                         onClick={() => updateEjercicio(idx, "series", Math.min(10, ej.series + 1))}
-                        style={{ background: "none", border: "none", color: "#888", fontSize: 16, padding: "5px 8px", cursor: "pointer", lineHeight: 1 }}
+                        style={{ background: "none", border: "none", color: "var(--text-2)", fontSize: 18, padding: "8px 12px", cursor: "pointer", lineHeight: 1 }}
                       >+</button>
                     </div>
                   </div>
-                  <span style={{ color: "#333" }}>×</span>
-                  <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                    <span style={{ fontSize: 11, color: "#555" }}>reps</span>
-                    <div style={{ display: "flex", alignItems: "center", background: "#1e1e2e", border: "1px solid #333", borderRadius: 8, overflow: "hidden" }}>
+                  <span style={{ color: "var(--text-faint)" }}>×</span>
+                  <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                    <span style={{ fontSize: 12, color: "var(--text-3)" }}>reps</span>
+                    <div style={{ display: "flex", alignItems: "center", background: "var(--surface-hi)", border: "1px solid var(--border-hi)", borderRadius: 10, overflow: "hidden" }}>
                       <button
                         onClick={() => updateEjercicio(idx, "reps", Math.max(1, ej.reps - 1))}
-                        style={{ background: "none", border: "none", color: "#888", fontSize: 16, padding: "5px 8px", cursor: "pointer", lineHeight: 1 }}
+                        style={{ background: "none", border: "none", color: "var(--text-2)", fontSize: 18, padding: "8px 12px", cursor: "pointer", lineHeight: 1 }}
                       >−</button>
-                      <span style={{ color: "#f0f0f5", fontSize: 13, fontFamily: "'Space Mono', monospace", minWidth: 22, textAlign: "center" }}>{ej.reps}</span>
+                      <span style={{ color: "var(--text-1)", fontSize: 14, fontFamily: "'Space Mono', monospace", minWidth: 24, textAlign: "center" }}>{ej.reps}</span>
                       <button
                         onClick={() => updateEjercicio(idx, "reps", Math.min(100, ej.reps + 1))}
-                        style={{ background: "none", border: "none", color: "#888", fontSize: 16, padding: "5px 8px", cursor: "pointer", lineHeight: 1 }}
+                        style={{ background: "none", border: "none", color: "var(--text-2)", fontSize: 18, padding: "8px 12px", cursor: "pointer", lineHeight: 1 }}
                       >+</button>
                     </div>
                   </div>
@@ -521,12 +528,12 @@ function RutinaEditor({ rutinaEdit, onChange, onSave, onCancel }) {
             <button
               onClick={addEjercicio}
               style={{
-                width: "100%", background: "none",
-                border: "1px dashed " + color + "44",
-                borderRadius: 12, padding: "12px",
-                color: color + "88", cursor: "pointer",
-                fontSize: 13, fontFamily: "'DM Sans', sans-serif",
-                marginTop: 4, marginBottom: 20,
+                width: "100%", background: color + "12",
+                border: "1.5px dashed " + color + "66",
+                borderRadius: 14, padding: "14px",
+                color: color, cursor: "pointer",
+                fontSize: 14, fontFamily: "'DM Sans', sans-serif", fontWeight: 500,
+                marginTop: 4, marginBottom: 20, minHeight: 50,
               }}
             >+ agregar ejercicio</button>
           </>
@@ -537,9 +544,9 @@ function RutinaEditor({ rutinaEdit, onChange, onSave, onCancel }) {
           <button
             onClick={onCancel}
             style={{
-              flex: 1, background: "none", border: "1px solid #1e1e2e",
-              borderRadius: 12, padding: "12px",
-              color: "#555", cursor: "pointer", fontSize: 13,
+              flex: 1, background: "var(--surface)", border: "1px solid var(--border)",
+              borderRadius: 14, padding: "15px",
+              color: "var(--text-2)", cursor: "pointer", fontSize: 14,
               fontFamily: "'DM Sans', sans-serif",
             }}
           >cancelar</button>
@@ -547,13 +554,65 @@ function RutinaEditor({ rutinaEdit, onChange, onSave, onCancel }) {
             onClick={onSave}
             style={{
               flex: 2, background: color, border: "none",
-              borderRadius: 12, padding: "12px",
-              color: "#0a0a0f", cursor: "pointer", fontSize: 13,
+              borderRadius: 14, padding: "15px",
+              color: "var(--on-accent)", cursor: "pointer", fontSize: 14,
               fontWeight: 700, fontFamily: "'DM Sans', sans-serif",
+              boxShadow: "0 4px 16px " + color + "44",
             }}
           >guardar rutina</button>
         </div>
       </div>
+    </div>
+  );
+}
+
+const TABS = [
+  {
+    id: "tracker",
+    label: "Hoy",
+    icon: <path d="M3 9.5 12 3l9 6.5V21a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1V9.5z" />,
+  },
+  {
+    id: "historial",
+    label: "Historial",
+    icon: <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />,
+  },
+  {
+    id: "editor",
+    label: "Rutina",
+    icon: <><path d="M12 20h9" /><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4 12.5-12.5z" /></>,
+  },
+];
+
+function TabBar({ vista, onTab, height }) {
+  return (
+    <div style={{
+      position: "fixed", bottom: 0, left: 0, right: 0, height,
+      background: "var(--bg)", borderTop: "1px solid var(--border)",
+      display: "flex", zIndex: 120, paddingBottom: "env(safe-area-inset-bottom)",
+      boxShadow: "0 -4px 24px var(--shadow-color)",
+    }}>
+      {TABS.map((t) => {
+        const activo = vista === t.id;
+        return (
+          <button
+            key={t.id}
+            onClick={() => onTab(t.id)}
+            style={{
+              flex: 1, background: "none", border: "none", cursor: "pointer",
+              display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 4,
+              color: activo ? "var(--text-1)" : "var(--text-3)",
+              fontFamily: "'DM Sans', sans-serif", fontSize: 11, letterSpacing: 0.3,
+              transition: "color 0.15s", paddingTop: 8,
+            }}
+          >
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={activo ? 2 : 1.6} strokeLinecap="round" strokeLinejoin="round">
+              {t.icon}
+            </svg>
+            <span style={{ fontWeight: activo ? 700 : 400 }}>{t.label}</span>
+          </button>
+        );
+      })}
     </div>
   );
 }
@@ -579,10 +638,18 @@ export default function GymTracker() {
     try { return JSON.parse(localStorage.getItem("gym_timer_enabled") ?? "true"); }
     catch { return true; }
   });
+  const [tema, setTema] = useState(() => {
+    try { return localStorage.getItem("gym_theme") || "dark"; }
+    catch { return "dark"; }
+  });
   const [rutinaEdit, setRutinaEdit] = useState(null);
   const [toast, setToast] = useState(null);
   const [confirmarLimpiar, setConfirmarLimpiar] = useState(false);
   const hoyBtnRef = useRef(null);
+  const ejercicioRefs = useRef([]);
+  const finRef = useRef(null);
+
+  const TABBAR_H = 62;
 
   useEffect(() => {
     localStorage.setItem("gym_registros", JSON.stringify(registros));
@@ -595,6 +662,10 @@ export default function GymTracker() {
   useEffect(() => {
     localStorage.setItem("gym_timer_enabled", JSON.stringify(timerEnabled));
   }, [timerEnabled]);
+
+  useEffect(() => {
+    localStorage.setItem("gym_theme", tema);
+  }, [tema]);
 
   useEffect(() => {
     if (!timer || timer.restantes <= 0) return;
@@ -633,7 +704,7 @@ export default function GymTracker() {
   const getPeso = (dia, ej, s) => registros[claveRegistro(dia, ej, s, "peso")] || "";
 
   const getPesoAnterior = (dia, ejNombre, s) => {
-    const semAnt = getWeeksBefore(1)[0];
+    const semAnt = getWeeksBefore(semana, 2)[0];
     return registros[`${semAnt}_${dia}_${ejNombre}_${s}_peso`] || null;
   };
 
@@ -646,7 +717,25 @@ export default function GymTracker() {
     });
   }
 
-  function toggleSerie(ejercicio, totalSeries, clickedIdx) {
+  function ajustarPeso(dia, ej, s, delta) {
+    const actual = getPeso(dia, ej, s);
+    const ant = getPesoAnterior(dia, ej, s);
+    const base = parseFloat(actual);
+    const start = !isNaN(base) ? base : (ant ? parseFloat(ant) : 0);
+    const nuevo = Math.max(0, (isNaN(start) ? 0 : start) + delta);
+    setPeso(dia, ej, s, nuevo === 0 ? "" : fmtPeso(nuevo));
+  }
+
+  // Desplaza al siguiente ejercicio incompleto tras completar uno
+  function scrollAlSiguiente(ejIdx) {
+    setTimeout(() => {
+      const ejs = rutina[diaActivo]?.ejercicios || [];
+      const target = ejIdx + 1 < ejs.length ? ejercicioRefs.current[ejIdx + 1] : finRef.current;
+      target?.scrollIntoView({ behavior: "smooth", block: "center" });
+    }, 140);
+  }
+
+  function toggleSerie(ejercicio, totalSeries, clickedIdx, ejIdx) {
     const allDoneUpTo = Array.from({ length: clickedIdx + 1 }, (_, s) => s)
       .every((s) => registros[claveRegistro(diaActivo, ejercicio, s, "check")]);
     setRegistros((prev) => {
@@ -666,9 +755,14 @@ export default function GymTracker() {
       }
       return next;
     });
+    // Si con este toque el ejercicio queda completo, avanzar al siguiente
+    if (!allDoneUpTo && clickedIdx === totalSeries - 1) {
+      try { navigator.vibrate?.(30); } catch {}
+      scrollAlSiguiente(ejIdx);
+    }
   }
 
-  function completarTodoEjercicio(ejercicio, totalSeries, estaCompleto) {
+  function completarTodoEjercicio(ejercicio, totalSeries, estaCompleto, ejIdx) {
     setRegistros((prev) => {
       const next = { ...prev };
       if (estaCompleto) {
@@ -683,6 +777,7 @@ export default function GymTracker() {
       }
       return next;
     });
+    if (!estaCompleto) scrollAlSiguiente(ejIdx);
   }
 
   function serieHecha(ejercicio, serie) {
@@ -804,88 +899,138 @@ export default function GymTracker() {
     }
   }
 
+  function irAVista(v) {
+    if (v === "editor") {
+      setRutinaEdit(JSON.parse(JSON.stringify(rutina)));
+      setVista("editor");
+    } else {
+      if (vista === "editor") setRutinaEdit(null);
+      setVista(v);
+    }
+  }
+
   const hoy = getHoy();
   const progDiaActivo = progresoDia(diaActivo);
   const streak = calcularStreak(registros, rutina);
+  const diaActivoCompleto = progDiaActivo && progDiaActivo.pct === 100;
+  const volActivo = volumenDia(diaActivo);
+  const bottomGap = TABBAR_H + (timer ? 118 : 0) + 16;
 
   return (
-    <div style={{ minHeight: "100vh", background: "#0a0a0f", fontFamily: "'DM Sans', sans-serif", color: "#f0f0f5" }}>
+    <div className={"theme-" + tema} style={{ minHeight: "100vh", background: "var(--bg)", fontFamily: "'DM Sans', sans-serif", color: "var(--text-1)" }}>
       <style>{`
         @import url('https://fonts.googleapis.com/css2?family=DM+Sans:ital,wght@0,300;0,500;0,700;1,300&family=Space+Mono:wght@700&display=swap');
         * { box-sizing: border-box; margin: 0; padding: 0; }
-        ::-webkit-scrollbar { width: 4px; }
-        ::-webkit-scrollbar-track { background: #111; }
-        ::-webkit-scrollbar-thumb { background: #333; border-radius: 2px; }
+        .theme-dark {
+          --bg: #0a0a0f; --surface: #14141c; --surface-hi: #1e1e2e;
+          --border: #26263a; --border-hi: #35354f;
+          --text-1: #f0f0f5; --text-2: #b6b6c8; --text-3: #8a8a9e; --text-faint: #66667a;
+          --on-accent: #0a0a0f; --pos: #4ade80; --neg: #f87171;
+          --shadow: 0 8px 28px rgba(0,0,0,0.5); --shadow-sm: 0 2px 10px rgba(0,0,0,0.4);
+          --shadow-color: rgba(0,0,0,0.6);
+        }
+        .theme-light {
+          --bg: #f4f4fa; --surface: #ffffff; --surface-hi: #edecf5;
+          --border: #e3e2ee; --border-hi: #d3d2e2;
+          --text-1: #17171f; --text-2: #45454f; --text-3: #6c6c7a; --text-faint: #a0a0b0;
+          --on-accent: #0a0a0f; --pos: #16a34a; --neg: #dc2626;
+          --shadow: 0 8px 28px rgba(80,80,120,0.14); --shadow-sm: 0 2px 10px rgba(80,80,120,0.08);
+          --shadow-color: rgba(80,80,120,0.14);
+        }
+        body { background: var(--bg); }
+        ::-webkit-scrollbar { width: 4px; height: 4px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: var(--border-hi); border-radius: 2px; }
         .dia-btn { transition: all 0.2s ease; cursor: pointer; border: none; outline: none; }
         .dia-btn:hover { transform: translateY(-2px); }
         .serie-circle {
-          width: 36px; height: 36px; border-radius: 50%;
+          width: 44px; height: 44px; border-radius: 50%;
           border: 2px solid currentColor; cursor: pointer;
           display: flex; align-items: center; justify-content: center;
-          font-size: 14px; font-weight: 700;
+          font-size: 16px; font-weight: 700;
           transition: all 0.15s ease;
           font-family: 'Space Mono', monospace; flex-shrink: 0;
         }
-        .serie-circle:hover { transform: scale(1.1); }
-        .serie-circle.hecha { color: #0a0a0f !important; }
+        .serie-circle:active { transform: scale(0.92); }
+        .serie-circle.hecha { color: var(--on-accent) !important; }
         .ejercicio-card {
-          background: #14141c; border-radius: 16px;
-          padding: 18px 20px; margin-bottom: 12px;
-          border: 1px solid #1e1e2e; transition: border-color 0.2s;
+          background: var(--surface); border-radius: 18px;
+          padding: 18px 20px; margin-bottom: 14px;
+          border: 1px solid var(--border); box-shadow: var(--shadow-sm);
+          transition: border-color 0.2s, box-shadow 0.2s;
         }
-        .ejercicio-card:hover { border-color: #2e2e4e; }
-        .progress-bar-track { height: 4px; background: #1e1e2e; border-radius: 2px; overflow: hidden; margin-top: 6px; }
-        .progress-bar-fill { height: 100%; border-radius: 2px; transition: width 0.4s cubic-bezier(0.4,0,0.2,1); }
-        .tag { display: inline-block; padding: 3px 10px; border-radius: 20px; font-size: 11px; font-weight: 500; letter-spacing: 0.5px; text-transform: uppercase; }
-        @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.6; } }
+        .ejercicio-card.completo { border-color: var(--border-hi); }
+        .progress-bar-track { height: 6px; background: var(--surface-hi); border-radius: 3px; overflow: hidden; margin-top: 6px; }
+        .progress-bar-fill { height: 100%; border-radius: 3px; transition: width 0.4s cubic-bezier(0.4,0,0.2,1); }
+        .tag { display: inline-block; padding: 4px 11px; border-radius: 20px; font-size: 12px; font-weight: 700; letter-spacing: 0.5px; }
+        @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
         .hoy-dot { animation: pulse 2s infinite; }
         @keyframes timerPulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.06); } }
         .timer-urgente { animation: timerPulse 0.6s ease infinite; }
         .peso-input {
-          width: 72px; border: 0.5px solid #333; border-radius: 8px;
-          padding: 5px 8px; font-size: 13px; background: #1e1e2e;
-          color: #f0f0f5; text-align: center; outline: none;
+          width: 78px; border: 1px solid var(--border-hi); border-radius: 10px;
+          padding: 10px 8px; font-size: 16px; background: var(--surface-hi);
+          color: var(--text-1); text-align: center; outline: none; min-height: 44px;
+          font-family: 'Space Mono', monospace;
         }
-        .peso-input:focus { border-color: #666; }
-        .peso-input::placeholder { color: #444; }
+        .peso-input:focus { border-color: var(--text-3); }
+        .peso-input::placeholder { color: var(--text-faint); font-family: 'DM Sans', sans-serif; }
+        .pw-step {
+          width: 40px; min-height: 44px; border-radius: 10px;
+          background: var(--surface-hi); border: 1px solid var(--border-hi);
+          color: var(--text-2); font-size: 18px; cursor: pointer; flex-shrink: 0;
+          display: flex; align-items: center; justify-content: center; line-height: 1;
+          transition: all 0.12s;
+        }
+        .pw-step:active { transform: scale(0.9); background: var(--border); }
         .nota-textarea {
-          width: 100%; background: #14141c; border: 1px solid #1e1e2e;
-          border-radius: 12px; color: #f0f0f5; padding: 12px 14px;
-          font-size: 13px; font-family: 'DM Sans', sans-serif;
-          outline: none; resize: vertical; min-height: 70px; line-height: 1.5;
+          width: 100%; background: var(--surface); border: 1px solid var(--border);
+          border-radius: 14px; color: var(--text-1); padding: 14px;
+          font-size: 14px; font-family: 'DM Sans', sans-serif;
+          outline: none; resize: vertical; min-height: 76px; line-height: 1.5;
         }
-        .nota-textarea:focus { border-color: #333; }
-        .nota-textarea::placeholder { color: #333; }
+        .nota-textarea:focus { border-color: var(--border-hi); }
+        .nota-textarea::placeholder { color: var(--text-faint); }
         @keyframes slideUp { from { transform: translateY(100%); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
         .timer-panel { animation: slideUp 0.3s ease; }
         .icon-btn {
-          background: #14141c; border: 1px solid #1e1e2e;
-          border-radius: 10px; color: #888; cursor: pointer;
-          padding: 7px 11px; font-size: 15px;
+          background: var(--surface); border: 1px solid var(--border);
+          border-radius: 12px; color: var(--text-2); cursor: pointer;
+          padding: 9px 12px; font-size: 16px; min-height: 42px;
           transition: all 0.15s; line-height: 1;
+          display: flex; align-items: center; justify-content: center;
         }
-        .icon-btn:hover { background: #1e1e2e; border-color: #333; }
-        .icon-btn.active { background: #1e1e2e; border-color: #555; color: #f0f0f5; }
+        .icon-btn:hover { background: var(--surface-hi); border-color: var(--border-hi); }
+        .icon-btn.active { background: var(--surface-hi); border-color: var(--border-hi); color: var(--text-1); }
         @keyframes toastIn { from { opacity: 0; transform: translateY(-10px); } to { opacity: 1; transform: translateY(0); } }
         .toast { animation: toastIn 0.25s ease; }
+        @keyframes celebIn { from { opacity: 0; transform: scale(0.94) translateY(8px); } to { opacity: 1; transform: scale(1) translateY(0); } }
+        .celeb { animation: celebIn 0.35s cubic-bezier(0.2,0.8,0.3,1.2); }
         .completar-btn {
           background: none; border: none; cursor: pointer;
-          font-size: 11px; font-family: 'Space Mono', monospace;
-          letter-spacing: 0.5px; padding: 3px 8px;
-          border-radius: 6px; transition: all 0.15s;
+          font-size: 12px; font-family: 'Space Mono', monospace;
+          letter-spacing: 0.5px; padding: 6px 10px; min-height: 34px;
+          border-radius: 8px; transition: all 0.15s;
         }
-        .completar-btn:hover { background: #1e1e2e; }
+        .completar-btn:hover { background: var(--surface-hi); }
+        .chip-btn {
+          background: var(--surface-hi); border: 1px solid var(--border-hi);
+          border-radius: 8px; cursor: pointer; min-height: 44px;
+          font-family: 'Space Mono', monospace; font-size: 12px;
+          padding: 6px 10px; transition: all 0.12s; white-space: nowrap;
+        }
+        .chip-btn:active { transform: scale(0.94); }
       `}</style>
 
       {/* Toast */}
       {toast && (
         <div className="toast" style={{
           position: "fixed", top: 16, left: "50%", transform: "translateX(-50%)",
-          background: "#1e1e2e", border: "1px solid #333",
-          borderRadius: 10, padding: "10px 18px",
-          fontSize: 13, color: "#f0f0f5", zIndex: 200,
+          background: "var(--surface-hi)", border: "1px solid var(--border-hi)",
+          borderRadius: 12, padding: "11px 20px",
+          fontSize: 14, color: "var(--text-1)", zIndex: 200,
           fontFamily: "'DM Sans', sans-serif", letterSpacing: 0.3,
-          boxShadow: "0 4px 24px rgba(0,0,0,0.4)",
+          boxShadow: "var(--shadow)",
           whiteSpace: "nowrap",
         }}>
           {toast}
@@ -894,85 +1039,80 @@ export default function GymTracker() {
 
       {/* Header */}
       <div style={{
-        padding: "28px 24px 16px",
-        borderBottom: "1px solid #1a1a2e",
+        padding: "26px 24px 16px",
+        borderBottom: "1px solid var(--border)",
         position: "sticky", top: 0,
-        background: "#0a0a0f", zIndex: 10,
+        background: "var(--bg)", zIndex: 10,
       }}>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
           <div>
-            <div style={{ display: "flex", alignItems: "baseline", gap: 10, marginBottom: 2 }}>
-              <span style={{ fontFamily: "'Space Mono', monospace", fontSize: 22, fontWeight: 700, color: diaData?.color || "#fff" }}>
+            <div style={{ display: "flex", alignItems: "baseline", gap: 10, marginBottom: 3 }}>
+              <span style={{ fontFamily: "'Space Mono', monospace", fontSize: 24, fontWeight: 700, color: diaData?.color || "var(--text-1)" }}>
                 XIME
               </span>
-              <span style={{ fontSize: 13, color: "#666", letterSpacing: 2, textTransform: "uppercase" }}>
+              <span style={{ fontSize: 13, color: "var(--text-3)", letterSpacing: 2, textTransform: "uppercase" }}>
                 gym tracker
               </span>
               {streak > 0 && (
                 <span style={{
-                  fontSize: 12, color: "#f0f0f5",
-                  background: "#1e1e2e", borderRadius: 20,
-                  padding: "2px 8px", letterSpacing: 0.5,
+                  fontSize: 13, color: "var(--text-1)",
+                  background: "var(--surface-hi)", borderRadius: 20,
+                  padding: "3px 10px", letterSpacing: 0.5, fontWeight: 700,
                 }}>
                   🔥 {streak}
                 </span>
               )}
             </div>
-            <p style={{ fontSize: 12, color: "#444", letterSpacing: 1 }}>Semana del {semana}</p>
+            <p style={{ fontSize: 13, color: "var(--text-3)", letterSpacing: 0.5 }}>Semana del {semana}</p>
           </div>
-          <div style={{ display: "flex", gap: 8 }}>
-            <button
-              className={"icon-btn" + (vista === "historial" ? " active" : "")}
-              onClick={() => setVista((v) => v === "historial" ? "tracker" : "historial")}
-              title="Historial"
-            ><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg></button>
-            <button
-              className={"icon-btn" + (vista === "editor" ? " active" : "")}
-              onClick={() => {
-                if (vista === "editor") {
-                  setVista("tracker");
-                  setRutinaEdit(null);
-                } else {
-                  setRutinaEdit(JSON.parse(JSON.stringify(rutina)));
-                  setVista("editor");
-                }
-              }}
-              title="Editar rutina"
-            ><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg></button>
-          </div>
+          <button
+            className="icon-btn"
+            onClick={() => setTema((t) => t === "dark" ? "light" : "dark")}
+            title={tema === "dark" ? "Modo claro" : "Modo oscuro"}
+          >
+            {tema === "dark" ? (
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+            ) : (
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+            )}
+          </button>
         </div>
       </div>
 
       {/* Vista: Historial */}
       {vista === "historial" && (
-        <HistorialView rutina={rutina} registros={registros} semana={semana} />
+        <div style={{ paddingBottom: bottomGap }}>
+          <HistorialView rutina={rutina} registros={registros} semana={semana} />
+        </div>
       )}
 
       {/* Vista: Editor */}
       {vista === "editor" && rutinaEdit && (
-        <RutinaEditor
-          rutinaEdit={rutinaEdit}
-          onChange={setRutinaEdit}
-          onSave={() => {
-            const clean = JSON.parse(JSON.stringify(rutinaEdit));
-            DIAS.forEach((d) => { if (clean[d]) delete clean[d]._saved; });
-            setRutina(clean);
-            setVista("tracker");
-            setRutinaEdit(null);
-            mostrarToast("Rutina guardada ✓");
-          }}
-          onCancel={() => {
-            setVista("tracker");
-            setRutinaEdit(null);
-          }}
-        />
+        <div style={{ paddingBottom: bottomGap }}>
+          <RutinaEditor
+            rutinaEdit={rutinaEdit}
+            onChange={setRutinaEdit}
+            onSave={() => {
+              const clean = JSON.parse(JSON.stringify(rutinaEdit));
+              DIAS.forEach((d) => { if (clean[d]) delete clean[d]._saved; });
+              setRutina(clean);
+              setVista("tracker");
+              setRutinaEdit(null);
+              mostrarToast("Rutina guardada ✓");
+            }}
+            onCancel={() => {
+              setVista("tracker");
+              setRutinaEdit(null);
+            }}
+          />
+        </div>
       )}
 
       {/* Vista: Tracker */}
       {vista === "tracker" && (
         <>
           {/* Navegación de días */}
-          <div style={{ display: "flex", gap: 8, padding: "16px 24px", overflowX: "auto", borderBottom: "1px solid #1a1a2e" }}>
+          <div style={{ display: "flex", gap: 8, padding: "16px 24px", overflowX: "auto", borderBottom: "1px solid var(--border)" }}>
             {DIAS.map((dia) => {
               const esActivo = dia === diaActivo;
               const esHoy = dia === hoy;
@@ -986,25 +1126,26 @@ export default function GymTracker() {
                   className="dia-btn"
                   onClick={() => setDiaActivo(dia)}
                   style={{
-                    background: esActivo ? color : "#14141c",
-                    color: esActivo ? "#0a0a0f" : color,
-                    padding: "10px 14px", borderRadius: 12, minWidth: "fit-content",
+                    background: esActivo ? color : "var(--surface)",
+                    color: esActivo ? "var(--on-accent)" : color,
+                    padding: "11px 15px", borderRadius: 14, minWidth: "fit-content",
                     border: esHoy && !esActivo ? `2px solid ${color}` : "2px solid transparent",
+                    boxShadow: esActivo ? `0 4px 16px ${color}55` : "var(--shadow-sm)",
                   }}
                 >
-                  <div style={{ fontFamily: "'Space Mono', monospace", fontSize: 11, fontWeight: 700, letterSpacing: 1 }}>
+                  <div style={{ fontFamily: "'Space Mono', monospace", fontSize: 12, fontWeight: 700, letterSpacing: 1 }}>
                     {dia.slice(0, 3)}
                   </div>
                   {prog !== null && (
-                    <div style={{ fontSize: 10, marginTop: 3, opacity: 0.8 }}>
+                    <div style={{ fontSize: 11, marginTop: 3, opacity: 0.85, fontWeight: 700 }}>
                       {completado ? "✓" : `${prog.hechas}/${prog.total}`}
                     </div>
                   )}
                   {esHoy && (
                     <div className="hoy-dot" style={{
                       width: 5, height: 5, borderRadius: "50%",
-                      background: esActivo ? "#0a0a0f" : color,
-                      margin: "3px auto 0",
+                      background: esActivo ? "var(--on-accent)" : color,
+                      margin: "4px auto 0",
                     }} />
                   )}
                 </button>
@@ -1013,22 +1154,22 @@ export default function GymTracker() {
           </div>
 
           {/* Contenido del día */}
-          <div style={{ padding: 24, maxWidth: 600, margin: "0 auto", paddingBottom: timer ? 120 : 24 }}>
+          <div style={{ padding: 24, maxWidth: 600, margin: "0 auto", paddingBottom: bottomGap }}>
             {/* Encabezado del día */}
             <div style={{ marginBottom: 24 }}>
               <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
                 <div>
-                  <h1 style={{ fontFamily: "'Space Mono', monospace", fontSize: 28, fontWeight: 700, color: diaData?.color, lineHeight: 1 }}>
+                  <h1 style={{ fontFamily: "'Space Mono', monospace", fontSize: 30, fontWeight: 700, color: diaData?.color, lineHeight: 1 }}>
                     {diaActivo}
                   </h1>
-                  <p style={{ color: "#666", fontSize: 14, marginTop: 4 }}>{diaData?.label}</p>
+                  <p style={{ color: "var(--text-2)", fontSize: 15, marginTop: 5 }}>{diaData?.label}</p>
                 </div>
                 {progDiaActivo && (
                   <div style={{ textAlign: "right" }}>
-                    <span style={{ fontFamily: "'Space Mono', monospace", fontSize: 32, fontWeight: 700, color: diaData?.color }}>
+                    <span style={{ fontFamily: "'Space Mono', monospace", fontSize: 34, fontWeight: 700, color: diaData?.color }}>
                       {progDiaActivo.pct}%
                     </span>
-                    <p style={{ fontSize: 11, color: "#444" }}>completado</p>
+                    <p style={{ fontSize: 12, color: "var(--text-3)" }}>completado</p>
                   </div>
                 )}
               </div>
@@ -1037,21 +1178,49 @@ export default function GymTracker() {
                   <div className="progress-bar-fill" style={{ width: `${progDiaActivo.pct}%`, background: diaData?.color }} />
                 </div>
               )}
-              {(() => { const vol = volumenDia(diaActivo); return vol ? (
-                <p style={{ fontSize: 11, color: "#555", marginTop: 6, fontFamily: "'Space Mono', monospace" }}>
-                  ≈ {vol.toLocaleString("es")} kg movidos
+              {volActivo ? (
+                <p style={{ fontSize: 12, color: "var(--text-3)", marginTop: 8, fontFamily: "'Space Mono', monospace" }}>
+                  ≈ {volActivo.toLocaleString("es")} kg movidos
                 </p>
-              ) : null; })()}
+              ) : null}
             </div>
+
+            {/* Celebración de día completado */}
+            {diaActivoCompleto && diaData?.ejercicios.length > 0 && (
+              <div className="celeb" style={{
+                background: `linear-gradient(135deg, ${diaData.color}22, ${diaData.color}0d)`,
+                border: `1px solid ${diaData.color}55`, borderRadius: 20,
+                padding: "22px 20px", marginBottom: 18, textAlign: "center",
+              }}>
+                <div style={{ fontSize: 44, marginBottom: 6 }}>🎉</div>
+                <p style={{ fontFamily: "'Space Mono', monospace", fontSize: 17, fontWeight: 700, color: diaData.color, letterSpacing: 0.5 }}>
+                  ¡Día completado!
+                </p>
+                <p style={{ fontSize: 13, color: "var(--text-2)", marginTop: 6 }}>
+                  {volActivo ? `${volActivo.toLocaleString("es")} kg movidos` : "Buen trabajo"}
+                  {streak > 0 ? `  ·  🔥 ${streak} ${streak === 1 ? "semana" : "semanas"}` : ""}
+                </p>
+                <button
+                  onClick={compartirResumen}
+                  style={{
+                    marginTop: 14, background: diaData.color, border: "none",
+                    borderRadius: 12, padding: "12px 24px", color: "var(--on-accent)",
+                    fontWeight: 700, fontSize: 14, cursor: "pointer",
+                    fontFamily: "'DM Sans', sans-serif", minHeight: 46,
+                    boxShadow: `0 4px 16px ${diaData.color}44`,
+                  }}
+                >Compartir resumen →</button>
+              </div>
+            )}
 
             {/* Ejercicios */}
             {!diaData?.ejercicios.length ? (
-              <div style={{ textAlign: "center", padding: "60px 20px", color: "#333" }}>
-                <div style={{ fontSize: 48, marginBottom: 12 }}>
+              <div style={{ textAlign: "center", padding: "60px 20px", color: "var(--text-3)" }}>
+                <div style={{ fontSize: 52, marginBottom: 14 }}>
                   {diaActivo === "JUEVES" ? "💤" : "🌿"}
                 </div>
-                <p style={{ fontFamily: "'Space Mono', monospace", fontSize: 14, letterSpacing: 1 }}>DÍA DE DESCANSO</p>
-                <p style={{ fontSize: 12, marginTop: 8, color: "#2a2a3a" }}>Recarga energía para mañana 💪</p>
+                <p style={{ fontFamily: "'Space Mono', monospace", fontSize: 15, letterSpacing: 1, color: "var(--text-2)" }}>DÍA DE DESCANSO</p>
+                <p style={{ fontSize: 13, marginTop: 8, color: "var(--text-3)" }}>Recarga energía para mañana 💪</p>
               </div>
             ) : (
               diaData.ejercicios.map((ej, i) => {
@@ -1059,77 +1228,87 @@ export default function GymTracker() {
                 const ejCompleto = seriesHechas === ej.series;
                 const rm1 = calcular1RM(ej.nombre, ej.series, ej.reps);
                 return (
-                  <div key={i} className="ejercicio-card">
-                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 14 }}>
-                      <div>
-                        <p style={{ fontSize: 15, fontWeight: 500, color: ejCompleto ? diaData.color : "#e0e0f0", transition: "color 0.2s" }}>
+                  <div key={i} ref={(el) => (ejercicioRefs.current[i] = el)} className={"ejercicio-card" + (ejCompleto ? " completo" : "")}>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 16, gap: 10 }}>
+                      <div style={{ minWidth: 0 }}>
+                        <p style={{ fontSize: 16, fontWeight: 700, color: ejCompleto ? diaData.color : "var(--text-1)", transition: "color 0.2s" }}>
                           {ejCompleto && "✓ "}{ej.nombre}
                         </p>
-                        <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 3 }}>
-                          <p style={{ fontSize: 12, color: "#555" }}>
-                            {ej.series} series × {ej.reps} reps
+                        <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 4 }}>
+                          <p style={{ fontSize: 13, color: "var(--text-3)" }}>
+                            {ej.series} × {ej.reps} reps
                           </p>
                           {rm1 !== null && (
-                            <p style={{ fontSize: 11, color: diaData.color + "99", fontFamily: "'Space Mono', monospace" }}>
+                            <p style={{ fontSize: 12, color: diaData.color, fontFamily: "'Space Mono', monospace" }}>
                               ≈{Math.round(rm1)}kg 1RM
                             </p>
                           )}
                         </div>
                       </div>
-                      <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                      <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
                         <button
                           className="completar-btn"
-                          onClick={() => completarTodoEjercicio(ej.nombre, ej.series, ejCompleto)}
-                          style={{ color: ejCompleto ? diaData.color : "#555" }}
+                          onClick={() => completarTodoEjercicio(ej.nombre, ej.series, ejCompleto, i)}
+                          style={{ color: ejCompleto ? diaData.color : "var(--text-3)" }}
                         >
                           {ejCompleto ? "desmarcar" : "todo ✓"}
                         </button>
                         <span className="tag" style={{
-                          background: ejCompleto ? diaData.color + "22" : "#1a1a2e",
-                          color: ejCompleto ? diaData.color : "#444",
+                          background: ejCompleto ? diaData.color + "26" : "var(--surface-hi)",
+                          color: ejCompleto ? diaData.color : "var(--text-3)",
                         }}>
                           {seriesHechas}/{ej.series}
                         </span>
                       </div>
                     </div>
-                    <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+                    <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
                       {Array.from({ length: ej.series }).map((_, s) => {
                         const hecha = serieHecha(ej.nombre, s);
                         const peso = getPeso(diaActivo, ej.nombre, s);
                         const pesoAnt = getPesoAnterior(diaActivo, ej.nombre, s);
                         return (
-                          <div key={s} style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                          <div key={s} style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
                             <button
                               className={"serie-circle" + (hecha ? " hecha" : "")}
-                              onClick={() => toggleSerie(ej.nombre, ej.series, s)}
+                              onClick={() => toggleSerie(ej.nombre, ej.series, s, i)}
                               style={{
-                                color: hecha ? "#0a0a0f" : diaData.color,
+                                color: hecha ? "var(--on-accent)" : diaData.color,
                                 background: hecha ? diaData.color : "transparent",
                                 borderColor: diaData.color,
                               }}
                             >{s + 1}</button>
+                            <button
+                              className="pw-step"
+                              onClick={() => ajustarPeso(diaActivo, ej.nombre, s, -2.5)}
+                              title="−2.5 kg"
+                            >−</button>
                             <input
                               className="peso-input"
-                              type="text" inputMode="decimal" placeholder={pesoAnt ? `${pesoAnt}kg` : "kg"}
+                              type="text" inputMode="decimal" placeholder={pesoAnt ? `${pesoAnt}` : "kg"}
                               value={peso}
                               onChange={(e) => setPeso(diaActivo, ej.nombre, s, e.target.value)}
-                              style={hecha ? { borderColor: diaData.color + "50" } : {}}
+                              style={hecha ? { borderColor: diaData.color + "70" } : {}}
                             />
+                            <button
+                              className="pw-step"
+                              onClick={() => ajustarPeso(diaActivo, ej.nombre, s, 2.5)}
+                              title="+2.5 kg"
+                            >+</button>
                             {peso && s === 0 && ej.series > 1 && (
                               <button
+                                className="chip-btn"
                                 onClick={() => propagarPeso(diaActivo, ej.nombre, s, ej.series, peso)}
-                                style={{
-                                  background: "none", border: "none", cursor: "pointer",
-                                  fontSize: 10, color: "#444", fontFamily: "'Space Mono', monospace",
-                                  padding: "2px 4px", borderRadius: 4, whiteSpace: "nowrap",
-                                }}
+                                style={{ color: diaData.color }}
                                 title="Aplicar este peso a todas las series"
                               >= todas</button>
                             )}
                             {!peso && pesoAnt && (
-                              <span style={{ fontSize: 11, color: "#333", fontFamily: "'Space Mono', monospace" }}>
-                                ↑{pesoAnt}
-                              </span>
+                              <button
+                                className="chip-btn"
+                                onClick={() => setPeso(diaActivo, ej.nombre, s, String(pesoAnt))}
+                                style={{ color: "var(--text-3)" }}
+                                title="Usar el peso de la semana pasada"
+                              >↑ {pesoAnt}</button>
                             )}
                           </div>
                         );
@@ -1142,8 +1321,8 @@ export default function GymTracker() {
 
             {/* Notas del día */}
             {diaData?.ejercicios.length > 0 && (
-              <div style={{ marginTop: 16, marginBottom: 8 }}>
-                <p style={{ fontFamily: "'Space Mono', monospace", fontSize: 10, letterSpacing: 2, color: "#333", textTransform: "uppercase", marginBottom: 8 }}>
+              <div style={{ marginTop: 20, marginBottom: 8 }}>
+                <p style={{ fontFamily: "'Space Mono', monospace", fontSize: 11, letterSpacing: 2, color: "var(--text-3)", textTransform: "uppercase", marginBottom: 10 }}>
                   Notas del día
                 </p>
                 <textarea
@@ -1156,14 +1335,14 @@ export default function GymTracker() {
             )}
 
             {/* Resumen semanal */}
-            <div style={{ marginTop: 24, background: "#14141c", borderRadius: 16, padding: 20, border: "1px solid #1e1e2e" }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
-                <p style={{ fontFamily: "'Space Mono', monospace", fontSize: 11, letterSpacing: 2, color: "#444", textTransform: "uppercase" }}>
+            <div ref={finRef} style={{ marginTop: 24, background: "var(--surface)", borderRadius: 18, padding: 20, border: "1px solid var(--border)", boxShadow: "var(--shadow-sm)" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
+                <p style={{ fontFamily: "'Space Mono', monospace", fontSize: 12, letterSpacing: 2, color: "var(--text-3)", textTransform: "uppercase" }}>
                   Resumen semanal
                 </p>
                 <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
                   {streak > 0 && (
-                    <span style={{ fontSize: 12, color: "#666", fontFamily: "'Space Mono', monospace" }}>
+                    <span style={{ fontSize: 13, color: "var(--text-2)", fontFamily: "'Space Mono', monospace" }}>
                       🔥 {streak} {streak === 1 ? "semana" : "semanas"}
                     </span>
                   )}
@@ -1172,7 +1351,7 @@ export default function GymTracker() {
                     className="icon-btn"
                     title="Compartir resumen"
                   >
-                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
                       <circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/>
                       <line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/>
                     </svg>
@@ -1184,44 +1363,46 @@ export default function GymTracker() {
                   const prog = progresoDia(dia);
                   const comp = diaCompletado(dia);
                   const color = rutina[dia]?.color || "#888";
+                  const esHoyDia = dia === hoy;
                   return (
-                    <div key={dia} style={{ textAlign: "center" }}>
+                    <button key={dia} onClick={() => setDiaActivo(dia)} style={{ textAlign: "center", background: "none", border: "none", cursor: "pointer", padding: 0 }}>
                       <div style={{
-                        width: "100%", aspectRatio: "1", borderRadius: 8,
-                        background: comp ? color : prog === null ? "#1e1e2e" : `${color}22`,
+                        width: "100%", aspectRatio: "1", borderRadius: 10,
+                        background: comp ? color : prog === null ? "var(--surface-hi)" : `${color}26`,
+                        border: esHoyDia ? `2px solid ${color}` : "1px solid transparent",
                         display: "flex", alignItems: "center", justifyContent: "center",
-                        fontSize: 14, marginBottom: 4,
+                        fontSize: 15, marginBottom: 4, color: comp ? "var(--on-accent)" : color,
                       }}>
                         {comp ? "✓" : prog === null ? "" : prog.hechas > 0 ? "·" : ""}
                       </div>
-                      <span style={{ fontSize: 8, color: "#333", fontFamily: "'Space Mono', monospace" }}>
+                      <span style={{ fontSize: 10, color: "var(--text-faint)", fontFamily: "'Space Mono', monospace" }}>
                         {dia.slice(0, 3)}
                       </span>
-                    </div>
+                    </button>
                   );
                 })}
               </div>
 
               {/* Limpiar semana */}
-              <div style={{ marginTop: 16, textAlign: "center" }}>
+              <div style={{ marginTop: 18, textAlign: "center" }}>
                 {confirmarLimpiar ? (
                   <div style={{ display: "flex", gap: 8, justifyContent: "center", alignItems: "center" }}>
-                    <span style={{ fontSize: 12, color: "#666" }}>¿Segura?</span>
+                    <span style={{ fontSize: 13, color: "var(--text-2)" }}>¿Segura?</span>
                     <button
                       onClick={limpiarSemana}
                       style={{
-                        background: "#2a1a1a", border: "1px solid #663333",
-                        borderRadius: 8, color: "#f87171", cursor: "pointer",
-                        padding: "5px 12px", fontSize: 12,
-                        fontFamily: "'DM Sans', sans-serif",
+                        background: "var(--neg)", border: "none",
+                        borderRadius: 10, color: "#fff", cursor: "pointer",
+                        padding: "8px 16px", fontSize: 13, minHeight: 40,
+                        fontFamily: "'DM Sans', sans-serif", fontWeight: 700,
                       }}
                     >sí, limpiar</button>
                     <button
                       onClick={() => setConfirmarLimpiar(false)}
                       style={{
-                        background: "none", border: "1px solid #1e1e2e",
-                        borderRadius: 8, color: "#555", cursor: "pointer",
-                        padding: "5px 12px", fontSize: 12,
+                        background: "none", border: "1px solid var(--border)",
+                        borderRadius: 10, color: "var(--text-3)", cursor: "pointer",
+                        padding: "8px 16px", fontSize: 13, minHeight: 40,
                         fontFamily: "'DM Sans', sans-serif",
                       }}
                     >cancelar</button>
@@ -1231,8 +1412,8 @@ export default function GymTracker() {
                     onClick={() => setConfirmarLimpiar(true)}
                     style={{
                       background: "none", border: "none",
-                      color: "#2a2a3a", cursor: "pointer",
-                      fontSize: 11, letterSpacing: 1,
+                      color: "var(--text-faint)", cursor: "pointer",
+                      fontSize: 12, letterSpacing: 1, padding: "6px 10px",
                       fontFamily: "'Space Mono', monospace",
                     }}
                   >limpiar semana actual</button>
@@ -1240,7 +1421,7 @@ export default function GymTracker() {
               </div>
             </div>
 
-            <p style={{ textAlign: "center", fontSize: 11, color: "#222", marginTop: 24, letterSpacing: 1 }}>
+            <p style={{ textAlign: "center", fontSize: 12, color: "var(--text-faint)", marginTop: 24, letterSpacing: 1 }}>
               tu progreso se guarda automáticamente ✦
             </p>
           </div>
@@ -1250,23 +1431,23 @@ export default function GymTracker() {
       {/* Timer de descanso */}
       {timer && (
         <div className="timer-panel" style={{
-          position: "fixed", bottom: 0, left: 0, right: 0,
-          background: "#0d0d14", borderTop: "1px solid #1e1e2e",
-          padding: "14px 24px 18px", zIndex: 100,
+          position: "fixed", bottom: TABBAR_H, left: 0, right: 0,
+          background: "var(--surface)", borderTop: "1px solid var(--border)",
+          padding: "14px 24px 16px", zIndex: 110, boxShadow: "0 -8px 28px var(--shadow-color)",
         }}>
           {/* Barra de progreso */}
-          <div style={{ height: 3, background: "#1e1e2e", borderRadius: 2, marginBottom: 12, overflow: "hidden" }}>
+          <div style={{ height: 4, background: "var(--surface-hi)", borderRadius: 2, marginBottom: 12, overflow: "hidden" }}>
             <div style={{
               height: "100%", borderRadius: 2,
               width: `${(timer.restantes / timer.duracion) * 100}%`,
-              background: timer.restantes <= 10 ? "#f87171" : "#4ade80",
+              background: timer.restantes <= 10 ? "var(--neg)" : "var(--pos)",
               transition: "width 1s linear, background 0.3s",
             }} />
           </div>
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
             <div>
               <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 2 }}>
-                <p style={{ fontSize: 10, color: "#555", letterSpacing: 1, textTransform: "uppercase", fontFamily: "'Space Mono', monospace" }}>
+                <p style={{ fontSize: 11, color: "var(--text-3)", letterSpacing: 1, textTransform: "uppercase", fontFamily: "'Space Mono', monospace" }}>
                   descanso
                 </p>
                 <button
@@ -1274,51 +1455,54 @@ export default function GymTracker() {
                   title={timerEnabled ? "Desactivar timer automático" : "Activar timer automático"}
                   style={{
                     background: "none", border: "none", cursor: "pointer",
-                    fontSize: 12, opacity: timerEnabled ? 1 : 0.4, lineHeight: 1,
+                    fontSize: 13, opacity: timerEnabled ? 1 : 0.4, lineHeight: 1,
                   }}
                 >
                   {timerEnabled ? "🔔" : "🔕"}
                 </button>
               </div>
               <p className={timer.restantes <= 10 ? "timer-urgente" : ""} style={{
-                fontFamily: "'Space Mono', monospace", fontSize: 40, fontWeight: 700,
-                color: timer.restantes <= 10 ? "#f87171" : "#f0f0f5",
+                fontFamily: "'Space Mono', monospace", fontSize: 42, fontWeight: 700,
+                color: timer.restantes <= 10 ? "var(--neg)" : "var(--text-1)",
                 lineHeight: 1, transition: "color 0.3s",
               }}>
                 {String(Math.floor(timer.restantes / 60)).padStart(2, "0")}:{String(timer.restantes % 60).padStart(2, "0")}
               </p>
             </div>
-          <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
-            {[60, 90, 120].map((s) => (
+            <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+              {[60, 90, 120].map((s) => (
+                <button
+                  key={s}
+                  onClick={() => {
+                    setTimerDuracion(s);
+                    setTimer({ restantes: s, duracion: s });
+                  }}
+                  style={{
+                    background: timerDuracion === s ? "var(--surface-hi)" : "none",
+                    border: "1px solid var(--border-hi)", borderRadius: 10,
+                    color: timerDuracion === s ? "var(--text-1)" : "var(--text-3)",
+                    padding: "8px 10px", fontSize: 12, cursor: "pointer", minHeight: 44,
+                    fontFamily: "'Space Mono', monospace",
+                  }}
+                >
+                  {Math.floor(s / 60)}:{String(s % 60).padStart(2, "0")}
+                </button>
+              ))}
               <button
-                key={s}
-                onClick={() => {
-                  setTimerDuracion(s);
-                  setTimer({ restantes: s, duracion: s });
-                }}
+                onClick={() => setTimer(null)}
                 style={{
-                  background: timerDuracion === s ? "#1e1e2e" : "none",
-                  border: "1px solid #2a2a3a", borderRadius: 8,
-                  color: timerDuracion === s ? "#f0f0f5" : "#666",
-                  padding: "5px 8px", fontSize: 11, cursor: "pointer",
-                  fontFamily: "'Space Mono', monospace",
+                  background: "none", border: "1px solid var(--border-hi)",
+                  borderRadius: 10, color: "var(--text-3)",
+                  padding: "8px 12px", fontSize: 14, cursor: "pointer", minHeight: 44,
                 }}
-              >
-                {Math.floor(s / 60)}:{String(s % 60).padStart(2, "0")}
-              </button>
-            ))}
-            <button
-              onClick={() => setTimer(null)}
-              style={{
-                background: "none", border: "1px solid #2a2a3a",
-                borderRadius: 8, color: "#555",
-                padding: "5px 10px", fontSize: 13, cursor: "pointer",
-              }}
-            >✕</button>
-          </div>
+              >✕</button>
+            </div>
           </div>
         </div>
       )}
+
+      {/* Tab bar inferior */}
+      <TabBar vista={vista} onTab={irAVista} height={TABBAR_H} />
     </div>
   );
 }

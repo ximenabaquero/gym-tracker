@@ -1,8 +1,10 @@
 import { useGym } from "../../context/GymContext.jsx";
+import { textoColor } from "../../utils/color.js";
 
 export default function CelebracionDia() {
-  const { rutina, diaActivo, progresoDia, volumenDia, streak, compartir } = useGym();
+  const { rutina, diaActivo, progresoDia, volumenDia, streak, compartir, tema } = useGym();
   const diaData = rutina[diaActivo];
+  const cTxt = textoColor(diaData?.color, tema);
   const prog = progresoDia(diaActivo);
   const vol = volumenDia(diaActivo);
 
@@ -16,7 +18,7 @@ export default function CelebracionDia() {
       padding: "22px 20px", marginBottom: 18, textAlign: "center",
     }}>
       <div style={{ fontSize: 44, marginBottom: 6 }}>🎉</div>
-      <p style={{ fontFamily: "'Space Mono', monospace", fontSize: 17, fontWeight: 700, color: diaData.color, letterSpacing: 0.5 }}>
+      <p style={{ fontFamily: "'Space Mono', monospace", fontSize: 17, fontWeight: 700, color: cTxt, letterSpacing: 0.5 }}>
         ¡Día completado!
       </p>
       <p style={{ fontSize: 13, color: "var(--text-2)", marginTop: 6 }}>

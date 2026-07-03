@@ -76,3 +76,30 @@
   cursor: pointer;
   min-height: 44px;
 }
+.ctrl {
+  background: var(--surface-hi);
+  border: 1px solid var(--border-hi);
+  border-radius: 10px;
+  color: var(--text-1);
+  padding: 8px 12px;
+  min-width: 46px;
+  min-height: 44px;
+  font-size: 14px;
+  font-family: 'Space Mono', monospace;
+  cursor: pointer;
+  transition: transform 0.1s, background 0.15s;
+}
+.ctrl:active { transform: scale(0.92); }
+.presetsRow {
+  display: flex;
+  gap: 6px;
+  justify-content: flex-end;
+  margin-top: 10px;
+}
+.done {
+  font-family: 'Space Mono', monospace;
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1.1;
+  margin-top: 2px;
+}

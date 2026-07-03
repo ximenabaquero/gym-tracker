@@ -1,13 +1,43 @@
-import { useState } from "react";
+import { useState, useRef } from "react";
 import { useGym } from "../../context/GymContext.jsx";
 import { RUTINA_DEFAULT, DIAS, COLORES_PRESET } from "../../constants/rutina.js";
+import { textoColor } from "../../utils/color.js";
+import { parseArchivoRutina, exportarRutinaCSV, descargarPlantilla } from "../../utils/rutinaIO.js";
+import { nuevoId } from "../../utils/id.js";
 import DiaSelector from "./DiaSelector.jsx";
 import EjercicioEditForm from "./EjercicioEditForm.jsx";
 
+const ioBtn = {
+  background: "var(--surface-hi)", border: "1px solid var(--border-hi)",
+  borderRadius: 12, padding: "10px 14px", minHeight: 44,
+  color: "var(--text-1)", cursor: "pointer", fontSize: 13,
+  fontFamily: "'DM Sans', sans-serif", fontWeight: 500,
+};
+const ioBtnGhost = { ...ioBtn, background: "none", color: "var(--text-2)" };
+
 export default function RutinaEditor() {
-  const { rutinaEdit, setRutinaEdit, guardarRutina, cancelarEdicion } = useGym();
+  const { rutinaEdit, setRutinaEdit, guardarRutina, cancelarEdicion, tema, mostrarToast, nombre, setNombre } = useGym();
   const firstActiveDay = DIAS.find((d) => rutinaEdit[d]?.ejercicios?.length > 0) || DIAS[0];
   const [diaEdicion, setDiaEdicion] = useState(firstActiveDay);
+  const fileRef = useRef(null);
+
+  async function onArchivo(e) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const { rutina, total, saltadas } = await parseArchivoRutina(file);
+      setRutinaEdit(rutina);
+      const primerDia = DIAS.find((d) => rutina[d]?.ejercicios?.length > 0) || DIAS[0];
+      setDiaEdicion(primerDia);
+      mostrarToast(
+        `Importados ${total} ejercicios${saltadas ? ` · ${saltadas} filas omitidas` : ""} — revisa y guarda ✓`
+      );
+    } catch (err) {
+      mostrarToast(err?.message || "No se pudo leer el archivo");
+    } finally {
+      e.target.value = "";
+    }
+  }
 
   function updateEjercicio(idx, campo, valor) {
     setRutinaEdit((prev) => {
@@ -32,7 +62,7 @@ export default function RutinaEditor() {
   function addEjercicio() {
     setRutinaEdit((prev) => {
       const next = JSON.parse(JSON.stringify(prev));
-      next[diaEdicion].ejercicios.push({ nombre: "Nuevo ejercicio", series: 3, reps: 12 });
+      next[diaEdicion].ejercicios.push({ id: nuevoId(), nombre: "Nuevo ejercicio", series: 3, reps: 12 });
       return next;
     });
   }
@@ -41,6 +71,29 @@ export default function RutinaEditor() {
     setRutinaEdit((prev) => {
       const next = JSON.parse(JSON.stringify(prev));
       next[diaEdicion].ejercicios.splice(idx, 1);
+      return next;
+    });
+  }
+
+  // Sube/baja un ejercicio dentro del día (delta: -1 | +1).
+  function moveEjercicio(idx, delta) {
+    setRutinaEdit((prev) => {
+      const next = JSON.parse(JSON.stringify(prev));
+      const ejs = next[diaEdicion].ejercicios;
+      const j = idx + delta;
+      if (j < 0 || j >= ejs.length) return prev;
+      [ejs[idx], ejs[j]] = [ejs[j], ejs[idx]];
+      return next;
+    });
+  }
+
+  // Duplica un ejercicio (con id nuevo — historial propio) justo debajo del original.
+  function duplicarEjercicio(idx) {
+    setRutinaEdit((prev) => {
+      const next = JSON.parse(JSON.stringify(prev));
+      const ejs = next[diaEdicion].ejercicios;
+      const copia = { ...ejs[idx], id: nuevoId(), nombre: ejs[idx].nombre + " (copia)" };
+      ejs.splice(idx + 1, 0, copia);
       return next;
     });
   }
@@ -62,19 +115,73 @@ export default function RutinaEditor() {
   const dia = rutinaEdit[diaEdicion];
   const esDescanso = dia?.ejercicios?.length === 0;
   const color = dia?.color || "#888";
+  const cTxt = textoColor(color, tema);
+  const numEj = dia?.ejercicios?.length || 0;
 
   return (
     <div style={{ paddingBottom: 40 }}>
       <DiaSelector rutinaEdit={rutinaEdit} diaEdicion={diaEdicion} onSelect={setDiaEdicion} />
 
       <div style={{ padding: "20px 24px", maxWidth: 600, margin: "0 auto" }}>
+        {/* Tu nombre (aparece en el header y al compartir) */}
+        <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 16 }}>
+          <label
+            htmlFor="ajuste-nombre"
+            style={{ fontSize: 11, color: "var(--text-3)", fontFamily: "'Space Mono', monospace", letterSpacing: 1, textTransform: "uppercase", whiteSpace: "nowrap" }}
+          >
+            Tu nombre
+          </label>
+          <input
+            id="ajuste-nombre"
+            value={nombre}
+            onChange={(e) => setNombre(e.target.value.slice(0, 20))}
+            onFocus={(e) => e.target.select()}
+            onBlur={(e) => { if (!e.target.value.trim()) setNombre("XIME"); }}
+            placeholder="XIME"
+            maxLength={20}
+            style={{
+              flex: 1, minWidth: 0, background: "var(--surface-hi)", border: "1px solid var(--border-hi)",
+              borderRadius: 10, color: "var(--text-1)", padding: "10px 12px",
+              fontSize: 14, fontFamily: "'DM Sans', sans-serif", outline: "none",
+            }}
+          />
+        </div>
+
+        {/* Importar / exportar */}
+        <div style={{ marginBottom: 20 }}>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <button onClick={() => fileRef.current?.click()} style={ioBtn}>⬆ Importar CSV/Excel</button>
+            <button onClick={() => exportarRutinaCSV(rutinaEdit)} style={ioBtn}>⬇ Exportar</button>
+            <button onClick={descargarPlantilla} style={ioBtnGhost}>📄 Plantilla</button>
+            <input
+              ref={fileRef}
+              type="file"
+              accept=".csv,.xlsx,.xls"
+              onChange={onArchivo}
+              style={{ display: "none" }}
+            />
+          </div>
+          <p style={{ fontSize: 11, color: "var(--text-3)", marginTop: 8, lineHeight: 1.5 }}>
+            Sube tu rutina desde Excel o CSV. Columnas: <b>dia, ejercicio, series, reps</b> (y opcionales
+            etiqueta, color). Descarga la plantilla para ver el formato.
+          </p>
+        </div>
+
         {/* Nombre del día y color */}
         <div style={{ marginBottom: 20 }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 14, gap: 12 }}>
             <div style={{ flex: 1 }}>
-              <p style={{ fontSize: 11, color: "var(--text-3)", fontFamily: "'Space Mono', monospace", letterSpacing: 1, textTransform: "uppercase", marginBottom: 8 }}>
-                {diaEdicion}
+              <p style={{ fontSize: 10, color: "var(--text-3)", fontFamily: "'Space Mono', monospace", letterSpacing: 2, textTransform: "uppercase", marginBottom: 4 }}>
+                editando
               </p>
+              <div style={{ display: "flex", alignItems: "baseline", gap: 8, marginBottom: 10 }}>
+                <h2 style={{ fontFamily: "'Space Mono', monospace", fontSize: 22, fontWeight: 700, color: cTxt, lineHeight: 1 }}>
+                  {diaEdicion}
+                </h2>
+                <span style={{ fontSize: 12, color: "var(--text-3)" }}>
+                  {esDescanso ? "descanso" : `${numEj} ${numEj === 1 ? "ejercicio" : "ejercicios"}`}
+                </span>
+              </div>
               <input
                 value={dia?.label || ""}
                 onChange={(e) => updateDia("label", e.target.value)}
@@ -127,11 +234,14 @@ export default function RutinaEditor() {
           <>
             {dia?.ejercicios?.map((ej, idx) => (
               <EjercicioEditForm
-                key={idx}
+                key={ej.id || idx}
                 ej={ej}
                 idx={idx}
+                total={dia.ejercicios.length}
                 onUpdate={updateEjercicio}
                 onRemove={removeEjercicio}
+                onMove={moveEjercicio}
+                onDuplicate={duplicarEjercicio}
               />
             ))}
             <button

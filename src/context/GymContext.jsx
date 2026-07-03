@@ -1,4 +1,4 @@
-import { createContext, useContext, useRef, useState } from "react";
+import { createContext, useContext, useRef, useState, useEffect } from "react";
 import { RUTINA_DEFAULT, DIAS } from "../constants/rutina.js";
 import { getHoy, getCurrentWeekKey, getWeeksBefore } from "../utils/fecha.js";
 import {
@@ -6,6 +6,9 @@ import {
   calcular1RM as _calcular1RM, volumenDia as _volumenDia, calcularStreak,
 } from "../utils/registros.js";
 import { compartirResumen } from "../utils/resumen.js";
+import { primeAudio, chime } from "../utils/sonido.js";
+import { nuevoId, asignarIds } from "../utils/id.js";
+import { migrarClaves, calcularCambios } from "../utils/migracion.js";
 import { useLocalStorage } from "../hooks/useLocalStorage.js";
 import { useTimer } from "../hooks/useTimer.js";
 import { useToast } from "../hooks/useToast.js";
@@ -22,18 +25,59 @@ export function GymProvider({ children }) {
   const [rutina, setRutina] = useLocalStorage("gym_rutina", RUTINA_DEFAULT);
   const [registros, setRegistros] = useLocalStorage("gym_registros", {});
   const [tema, setTema] = useLocalStorage("gym_theme", "dark", { raw: true });
-  const [timerEnabled, setTimerEnabled] = useLocalStorage("gym_timer_enabled", true);
+  // Dos preferencias separadas (antes iban juntas en gym_timer_enabled).
+  // Migración: si existe el flag viejo, ambas lo heredan la primera vez.
+  const legacyTimer = (() => {
+    try { const v = localStorage.getItem("gym_timer_enabled"); return v == null ? true : JSON.parse(v); }
+    catch { return true; }
+  })();
+  const [timerAuto, setTimerAuto] = useLocalStorage("gym_timer_auto", legacyTimer);
+  const [sonido, setSonido] = useLocalStorage("gym_sonido", legacyTimer);
 
-  // La semana siempre es la actual, nunca la del localStorage.
-  const semana = getCurrentWeekKey();
+  // Onboarding: los usuarios que ya tienen datos NO ven la bienvenida.
+  const yaUsaba = (() => {
+    try { return localStorage.getItem("gym_rutina") != null || localStorage.getItem("gym_registros") != null; }
+    catch { return false; }
+  })();
+  const [onboarded, setOnboarded] = useLocalStorage("gym_onboarded", yaUsaba);
+  const [nombre, setNombre] = useLocalStorage("gym_nombre", "XIME", { raw: true });
+
+  // Semana seleccionada (permite registrar/editar semanas pasadas — backfill).
+  // Nunca se persiste: al recargar siempre arranca en la semana actual.
+  const semanaActualKey = getCurrentWeekKey();
+  const [semana, setSemana] = useState(semanaActualKey);
+  const esSemanaActual = semana === semanaActualKey;
   const hoy = getHoy();
+
+  function irSemana(delta) {
+    const d = new Date(semana + "T12:00:00");
+    d.setDate(d.getDate() + delta * 7);
+    const key = d.toISOString().split("T")[0];
+    if (key > semanaActualKey) return; // no se navega al futuro
+    setSemana(key);
+  }
+  const irASemana = (key) => { if (key <= semanaActualKey) setSemana(key); };
+  const volverASemanaActual = () => setSemana(semanaActualKey);
 
   const [diaActivo, setDiaActivo] = useState(getHoy);
   const [vista, setVista] = useState("tracker");
   const [rutinaEdit, setRutinaEdit] = useState(null);
   const [confirmarLimpiar, setConfirmarLimpiar] = useState(false);
 
-  const { timer, duracion: timerDuracion, iniciar: iniciarTimer, cerrar: cerrarTimer } = useTimer(90);
+  // Aviso al terminar el descanso: sonido + vibración, solo si el usuario lo tiene activado (🔔).
+  const onTimerFin = () => {
+    if (!sonido) return;
+    chime();
+    try { navigator.vibrate?.([200, 100, 200]); } catch {}
+  };
+  const {
+    timer, duracion: timerDuracion,
+    iniciar: _iniciarTimer, cerrar: cerrarTimer,
+    pausar: pausarTimer, reanudar: reanudarTimer, extender: extenderTimer,
+  } = useTimer(90, onTimerFin);
+  // Al iniciar (siempre tras un gesto del usuario) preparamos el audio para que el chime
+  // pueda sonar luego aunque el navegador restrinja el autoplay.
+  const iniciarTimer = (s) => { primeAudio(); _iniciarTimer(s); };
   const [toast, setToast] = useToast();
 
   // Refs de auto-scroll (los consume TrackerView).
@@ -42,6 +86,17 @@ export function GymProvider({ children }) {
   const finRef = useRef(null);
 
   const mostrarToast = (msg) => setToast(msg);
+
+  // Backfill: asegura un id estable en cada ejercicio (una vez, al cargar).
+  useEffect(() => {
+    let cambiado = false;
+    const next = JSON.parse(JSON.stringify(rutina));
+    DIAS.forEach((d) => (next[d]?.ejercicios || []).forEach((e) => {
+      if (!e.id) { e.id = nuevoId(); cambiado = true; }
+    }));
+    if (cambiado) setRutina(next);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // --- Claves y pesos ---
   const clave = (dia, ejercicio, serie, tipo = "check") =>
@@ -112,7 +167,7 @@ export function GymProvider({ children }) {
         for (let s = clickedIdx + 1; s < totalSeries; s++) {
           delete next[clave(diaActivo, ejercicio, s, "check")];
         }
-        if (timerEnabled) iniciarTimer(timerDuracion);
+        if (timerAuto) iniciarTimer(timerDuracion);
       }
       return next;
     });
@@ -133,7 +188,7 @@ export function GymProvider({ children }) {
         for (let s = 0; s < totalSeries; s++) {
           next[clave(diaActivo, ejercicio, s, "check")] = true;
         }
-        if (timerEnabled) iniciarTimer(timerDuracion);
+        if (timerAuto) iniciarTimer(timerDuracion);
       }
       return next;
     });
@@ -170,7 +225,21 @@ export function GymProvider({ children }) {
   const calcular1RM = (ej, totalSeries, reps) => _calcular1RM(registros, semana, diaActivo, ej, totalSeries, reps);
   const streak = calcularStreak(registros, rutina);
 
-  const compartir = () => compartirResumen(registros, rutina, semana, mostrarToast);
+  const compartir = () => compartirResumen(registros, rutina, semana, mostrarToast, nombre);
+
+  // --- Onboarding: aplicar una rutina de inicio (plantilla / vacía / ejemplo / import) ---
+  function iniciarConRutina(rutinaBase, { editar = false } = {}) {
+    const r = asignarIds(rutinaBase);
+    setRutina(r);
+    const primer = DIAS.find((d) => r[d]?.ejercicios?.length > 0) || getHoy();
+    setDiaActivo(primer);
+    if (editar) {
+      setRutinaEdit(JSON.parse(JSON.stringify(r)));
+      setVista("editor");
+    } else {
+      setVista("tracker");
+    }
+  }
 
   // --- Navegación / edición de rutina ---
   function irAVista(v) {
@@ -186,6 +255,9 @@ export function GymProvider({ children }) {
   function guardarRutina() {
     const clean = JSON.parse(JSON.stringify(rutinaEdit));
     DIAS.forEach((d) => { if (clean[d]) delete clean[d]._saved; });
+    // Renombrados / cambios de día: migrar sus claves de registros para no perder historial.
+    const cambios = calcularCambios(rutina, clean, DIAS);
+    if (cambios.length) setRegistros((prev) => migrarClaves(prev, cambios));
     setRutina(clean);
     setVista("tracker");
     setRutinaEdit(null);
@@ -199,11 +271,15 @@ export function GymProvider({ children }) {
 
   const value = {
     // estado
-    rutina, registros, semana, hoy, diaActivo, setDiaActivo, vista, tema, setTema,
-    timerEnabled, setTimerEnabled, rutinaEdit, setRutinaEdit,
+    rutina, registros, semana, semanaActualKey, esSemanaActual,
+    irSemana, irASemana, volverASemanaActual,
+    hoy, diaActivo, setDiaActivo, vista, tema, setTema,
+    timerAuto, setTimerAuto, sonido, setSonido, rutinaEdit, setRutinaEdit,
     confirmarLimpiar, setConfirmarLimpiar, toast,
+    // onboarding
+    onboarded, setOnboarded, nombre, setNombre, iniciarConRutina,
     // timer
-    timer, timerDuracion, iniciarTimer, cerrarTimer,
+    timer, timerDuracion, iniciarTimer, cerrarTimer, pausarTimer, reanudarTimer, extenderTimer,
     // refs
     hoyBtnRef, ejercicioRefs, finRef,
     // pesos / series / notas

@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { useGym } from "../../context/GymContext.jsx";
 import { TABBAR_H } from "../../constants/layout.js";
 import DiaNav from "./DiaNav.jsx";
@@ -10,7 +11,12 @@ import ResumenSemanal from "./ResumenSemanal.jsx";
 export default function TrackerView() {
   const { rutina, diaActivo, timer } = useGym();
   const diaData = rutina[diaActivo];
-  const bottomGap = TABBAR_H + (timer ? 118 : 0) + 16;
+  const bottomGap = TABBAR_H + (timer ? 168 : 0) + 16;
+
+  // Al cambiar de día, empezar desde arriba (no heredar el scroll del día anterior).
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [diaActivo]);
 
   return (
     <>
@@ -22,12 +28,14 @@ export default function TrackerView() {
 
         {/* Ejercicios */}
         {!diaData?.ejercicios.length ? (
-          <div style={{ textAlign: "center", padding: "60px 20px", color: "var(--text-3)" }}>
-            <div style={{ fontSize: 52, marginBottom: 14 }}>
-              {diaActivo === "JUEVES" ? "💤" : "🌿"}
-            </div>
-            <p style={{ fontFamily: "'Space Mono', monospace", fontSize: 15, letterSpacing: 1, color: "var(--text-2)" }}>DÍA DE DESCANSO</p>
-            <p style={{ fontSize: 13, marginTop: 8, color: "var(--text-3)" }}>Recarga energía para mañana 💪</p>
+          <div style={{
+            textAlign: "center", padding: "48px 24px", color: "var(--text-3)",
+            background: "var(--surface)", border: "1px solid var(--border)",
+            borderRadius: 20, boxShadow: "var(--shadow-sm)", marginTop: 8,
+          }}>
+            <div style={{ fontSize: 56, marginBottom: 16 }}>🌿</div>
+            <p style={{ fontFamily: "'Space Mono', monospace", fontSize: 15, letterSpacing: 1, color: "var(--text-2)", fontWeight: 700 }}>DÍA DE DESCANSO</p>
+            <p style={{ fontSize: 14, marginTop: 10, color: "var(--text-3)", lineHeight: 1.5 }}>Recarga energía para mañana.<br />El descanso también es entrenamiento 💪</p>
           </div>
         ) : (
           diaData.ejercicios.map((ej, i) => <EjercicioCard key={i} ej={ej} index={i} />)

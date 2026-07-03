@@ -5,7 +5,10 @@ export default function ResumenSemanal() {
   const {
     finRef, streak, compartir, rutina, hoy, setDiaActivo,
     progresoDia, diaCompletado, confirmarLimpiar, setConfirmarLimpiar, limpiarSemana,
+    volumenDia,
   } = useGym();
+
+  const volSemana = DIAS.reduce((acc, d) => acc + (volumenDia(d) || 0), 0);
 
   return (
     <div ref={finRef} style={{ marginTop: 24, background: "var(--surface)", borderRadius: 18, padding: 20, border: "1px solid var(--border)", boxShadow: "var(--shadow-sm)" }}>
@@ -15,11 +18,14 @@ export default function ResumenSemanal() {
         </p>
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
           {streak > 0 && (
-            <span style={{ fontSize: 13, color: "var(--text-2)", fontFamily: "'Space Mono', monospace" }}>
+            <span
+              title="La racha se mantiene completando 3 o más días por semana"
+              style={{ fontSize: 13, color: "var(--text-2)", fontFamily: "'Space Mono', monospace" }}
+            >
               🔥 {streak} {streak === 1 ? "semana" : "semanas"}
             </span>
           )}
-          <button onClick={compartir} className="icon-btn" title="Compartir resumen">
+          <button onClick={compartir} className="icon-btn" title="Compartir resumen" aria-label="Compartir resumen de la semana">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
               <circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/>
               <line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/>
@@ -51,6 +57,20 @@ export default function ResumenSemanal() {
           );
         })}
       </div>
+
+      {/* Volumen semanal + regla de la racha */}
+      {(volSemana > 0 || streak > 0) && (
+        <div style={{ marginTop: 14, textAlign: "center" }}>
+          {volSemana > 0 && (
+            <p style={{ fontSize: 12, color: "var(--text-3)", fontFamily: "'Space Mono', monospace" }}>
+              ≈ {volSemana.toLocaleString("es")} kg movidos esta semana
+            </p>
+          )}
+          <p style={{ fontSize: 11, color: "var(--text-faint)", marginTop: 6, lineHeight: 1.5 }}>
+            🔥 la racha se mantiene completando 3+ días por semana
+          </p>
+        </div>
+      )}
 
       {/* Limpiar semana */}
       <div style={{ marginTop: 18, textAlign: "center" }}>

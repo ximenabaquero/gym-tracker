@@ -1,23 +1,26 @@
 import { useGym } from "../../context/GymContext.jsx";
+import { textoColor } from "../../utils/color.js";
 
 export default function DiaHeader() {
-  const { rutina, diaActivo, progresoDia, volumenDia } = useGym();
+  const { rutina, diaActivo, progresoDia, volumenDia, tema, timer, iniciarTimer, timerDuracion } = useGym();
   const diaData = rutina[diaActivo];
   const prog = progresoDia(diaActivo);
   const vol = volumenDia(diaActivo);
+  const cTxt = textoColor(diaData?.color, tema);
+  const esEntreno = diaData?.ejercicios?.length > 0;
 
   return (
     <div style={{ marginBottom: 24 }}>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
         <div>
-          <h1 style={{ fontFamily: "'Space Mono', monospace", fontSize: 30, fontWeight: 700, color: diaData?.color, lineHeight: 1 }}>
+          <h1 style={{ fontFamily: "'Space Mono', monospace", fontSize: 30, fontWeight: 700, color: cTxt, lineHeight: 1 }}>
             {diaActivo}
           </h1>
           <p style={{ color: "var(--text-2)", fontSize: 15, marginTop: 5 }}>{diaData?.label}</p>
         </div>
         {prog && (
           <div style={{ textAlign: "right" }}>
-            <span style={{ fontFamily: "'Space Mono', monospace", fontSize: 34, fontWeight: 700, color: diaData?.color }}>
+            <span style={{ fontFamily: "'Space Mono', monospace", fontSize: 34, fontWeight: 700, color: cTxt }}>
               {prog.pct}%
             </span>
             <p style={{ fontSize: 12, color: "var(--text-3)" }}>completado</p>
@@ -29,11 +32,23 @@ export default function DiaHeader() {
           <div className="progress-bar-fill" style={{ width: `${prog.pct}%`, background: diaData?.color }} />
         </div>
       )}
-      {vol ? (
-        <p style={{ fontSize: 12, color: "var(--text-3)", marginTop: 8, fontFamily: "'Space Mono', monospace" }}>
-          ≈ {vol.toLocaleString("es")} kg movidos
-        </p>
-      ) : null}
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, marginTop: 8 }}>
+        {vol ? (
+          <p style={{ fontSize: 12, color: "var(--text-3)", fontFamily: "'Space Mono', monospace" }}>
+            ≈ {vol.toLocaleString("es")} kg movidos
+          </p>
+        ) : <span />}
+        {esEntreno && !timer && (
+          <button
+            className="chip-btn"
+            onClick={() => iniciarTimer(timerDuracion)}
+            aria-label="Iniciar timer de descanso"
+            style={{ color: "var(--text-2)" }}
+          >
+            ⏱ descanso
+          </button>
+        )}
+      </div>
     </div>
   );
 }

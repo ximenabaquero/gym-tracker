@@ -5,7 +5,7 @@
 .theme-dark {
   --bg: #0a0a0f; --surface: #14141c; --surface-hi: #1e1e2e;
   --border: #26263a; --border-hi: #35354f;
-  --text-1: #f0f0f5; --text-2: #b6b6c8; --text-3: #8a8a9e; --text-faint: #66667a;
+  --text-1: #f0f0f5; --text-2: #bcbccd; --text-3: #9494a8; --text-faint: #7a7a90;
   --on-accent: #0a0a0f; --pos: #4ade80; --neg: #f87171;
   --shadow: 0 8px 28px rgba(0,0,0,0.5); --shadow-sm: 0 2px 10px rgba(0,0,0,0.4);
   --shadow-color: rgba(0,0,0,0.6);
@@ -13,7 +13,7 @@
 .theme-light {
   --bg: #f4f4fa; --surface: #ffffff; --surface-hi: #edecf5;
   --border: #e3e2ee; --border-hi: #d3d2e2;
-  --text-1: #17171f; --text-2: #45454f; --text-3: #6c6c7a; --text-faint: #a0a0b0;
+  --text-1: #17171f; --text-2: #42424c; --text-3: #63636f; --text-faint: #8c8c9c;
   --on-accent: #0a0a0f; --pos: #16a34a; --neg: #dc2626;
   --shadow: 0 8px 28px rgba(80,80,120,0.14); --shadow-sm: 0 2px 10px rgba(80,80,120,0.08);
   --shadow-color: rgba(80,80,120,0.14);
@@ -117,3 +117,38 @@ body { background: var(--bg); }
   padding: 6px 10px; transition: all 0.12s; white-space: nowrap;
 }
 .chip-btn:active { transform: scale(0.94); }
+
+/* --- Microinteracciones --- */
+/* Pequeño "pop" al completar una serie */
+@keyframes serieCheck {
+  0% { transform: scale(1); }
+  40% { transform: scale(1.16); }
+  100% { transform: scale(1); }
+}
+.serie-circle.hecha { animation: serieCheck 0.28s cubic-bezier(0.2, 0.8, 0.3, 1.2); }
+
+/* Aparición suave de la tarjeta de celebración ya existe (.celeb). Realce del chip = todas */
+.chip-btn:hover { border-color: var(--text-3); }
+
+/* --- Accesibilidad: foco visible para navegación con teclado --- */
+:focus-visible {
+  outline: 2px solid var(--text-1);
+  outline-offset: 2px;
+}
+.serie-circle:focus-visible { outline-offset: 3px; }
+.peso-input:focus-visible,
+.nota-textarea:focus-visible { outline-offset: 1px; }
+/* Quita el outline por defecto solo cuando NO es navegación con teclado */
+button:focus:not(:focus-visible),
+input:focus:not(:focus-visible),
+textarea:focus:not(:focus-visible) { outline: none; }
+
+/* --- Respeta "reducir movimiento" del sistema --- */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}

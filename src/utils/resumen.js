@@ -3,7 +3,7 @@
 import { DIAS } from "../constants/rutina.js";
 import { progresoDia, volumenDia, calcularStreak } from "./registros.js";
 
-export function generarTextoResumen(registros, rutina, semana) {
+export function generarTextoResumen(registros, rutina, semana, nombre = "XIME") {
   const emojisEstado = { completado: "✅", parcial: "⏳", descanso: "😴" };
   const lineas = DIAS.map((dia) => {
     const prog = progresoDia(registros, semana, dia, rutina);
@@ -21,16 +21,16 @@ export function generarTextoResumen(registros, rutina, semana) {
   }, 0);
   const streak = calcularStreak(registros, rutina);
 
-  let texto = `XIME Gym Tracker 💪\nSemana del ${semana}\n\n${lineas.join("\n")}`;
+  let texto = `${nombre} Gym Tracker 💪\nSemana del ${semana}\n\n${lineas.join("\n")}`;
   if (streak > 0) texto += `\n\n🔥 ${streak} ${streak === 1 ? "semana" : "semanas"} consecutivas`;
   if (volSemana > 0) texto += `\n💪 Total: ${volSemana.toLocaleString("es")} kg movidos esta semana`;
   return texto;
 }
 
-export async function compartirResumen(registros, rutina, semana, mostrarToast) {
-  const texto = generarTextoResumen(registros, rutina, semana);
+export async function compartirResumen(registros, rutina, semana, mostrarToast, nombre = "XIME") {
+  const texto = generarTextoResumen(registros, rutina, semana, nombre);
   if (navigator.share) {
-    try { await navigator.share({ title: "XIME Gym Tracker", text: texto }); } catch {}
+    try { await navigator.share({ title: `${nombre} Gym Tracker`, text: texto }); } catch {}
   } else {
     await navigator.clipboard.writeText(texto);
     mostrarToast("Copiado al portapapeles ✓");

@@ -13,5 +13,7 @@
   font-family: 'DM Sans', sans-serif;
   letter-spacing: 0.3px;
   box-shadow: var(--shadow);
-  white-space: nowrap;
+  max-width: min(92vw, 440px);
+  text-align: center;
+  line-height: 1.45;
 }

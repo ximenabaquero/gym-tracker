@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, lazy, Suspense } from "react";
 import { GymProvider, useGym } from "./context/GymContext.jsx";
 import { TABBAR_H } from "./constants/layout.js";
 import Toast from "./components/layout/Toast.jsx";
@@ -10,6 +10,9 @@ import HistorialView from "./components/historial/HistorialView.jsx";
 import RutinaEditor from "./components/editor/RutinaEditor.jsx";
 import Onboarding from "./components/onboarding/Onboarding.jsx";
 import "./styles/theme.css";
+
+// Carga perezosa: la vista Progreso (y supabase-js) solo se descargan al abrir la pestaña.
+const ProgresoView = lazy(() => import("./components/progreso/ProgresoView.jsx"));
 
 function AppContent() {
   const { vista, tema, rutinaEdit, timer, onboarded } = useGym();
@@ -41,6 +44,14 @@ function AppContent() {
       {vista === "editor" && rutinaEdit && (
         <div style={{ paddingBottom: bottomGap }}>
           <RutinaEditor />
+        </div>
+      )}
+
+      {vista === "progreso" && (
+        <div style={{ paddingBottom: bottomGap }}>
+          <Suspense fallback={<p style={{ textAlign: "center", padding: 40, color: "var(--text-3)", fontSize: 14 }}>Cargando…</p>}>
+            <ProgresoView />
+          </Suspense>
         </div>
       )}
 

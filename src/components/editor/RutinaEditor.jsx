@@ -1,11 +1,15 @@
-import { useState, useRef } from "react";
+import { useState, useRef, lazy, Suspense } from "react";
 import { useGym } from "../../context/GymContext.jsx";
 import { RUTINA_DEFAULT, DIAS, COLORES_PRESET } from "../../constants/rutina.js";
 import { textoColor } from "../../utils/color.js";
 import { parseArchivoRutina, exportarRutinaCSV, descargarPlantilla } from "../../utils/rutinaIO.js";
 import { nuevoId } from "../../utils/id.js";
+import { nombreES } from "../../utils/catalogo.js";
 import DiaSelector from "./DiaSelector.jsx";
 import EjercicioEditForm from "./EjercicioEditForm.jsx";
+// El catálogo (y sus datos) solo se descargan al abrirlo.
+const CatalogoModal = lazy(() => import("../catalogo/CatalogoModal.jsx"));
+const EjercicioDetalle = lazy(() => import("../catalogo/EjercicioDetalle.jsx"));
 
 const ioBtn = {
   background: "var(--surface-hi)", border: "1px solid var(--border-hi)",
@@ -19,6 +23,9 @@ export default function RutinaEditor() {
   const { rutinaEdit, setRutinaEdit, guardarRutina, cancelarEdicion, tema, mostrarToast, nombre, setNombre } = useGym();
   const firstActiveDay = DIAS.find((d) => rutinaEdit[d]?.ejercicios?.length > 0) || DIAS[0];
   const [diaEdicion, setDiaEdicion] = useState(firstActiveDay);
+  const [catalogoAbierto, setCatalogoAbierto] = useState(false);
+  const [vincularIdx, setVincularIdx] = useState(null); // idx del ejercicio a vincular (🔗)
+  const [detalleIdx, setDetalleIdx] = useState(null); // idx del ejercicio cuyo detalle se ve (📖)
   const fileRef = useRef(null);
 
   async function onArchivo(e) {
@@ -65,6 +72,42 @@ export default function RutinaEditor() {
       next[diaEdicion].ejercicios.push({ id: nuevoId(), nombre: "Nuevo ejercicio", series: 3, reps: 12 });
       return next;
     });
+  }
+
+  // Añade un ejercicio elegido del catálogo, con vínculo (catalogoId) para
+  // poder ver su GIF e instrucciones desde "Hoy". El nombre queda editable.
+  function addDesdeCatalogo(item) {
+    setRutinaEdit((prev) => {
+      const next = JSON.parse(JSON.stringify(prev));
+      next[diaEdicion].ejercicios.push({ id: nuevoId(), nombre: nombreES(item), series: 3, reps: 12, catalogoId: item.id });
+      return next;
+    });
+    setCatalogoAbierto(false);
+    mostrarToast(`Añadido: ${nombreES(item)} ✓`);
+  }
+
+  // Vincula un ejercicio ya existente al catálogo. conNombre=true (sugerencia
+  // del autocompletado) también copia el nombre; false (🔗) conserva el actual.
+  function vincularEjercicio(idx, item, conNombre) {
+    setRutinaEdit((prev) => {
+      const next = JSON.parse(JSON.stringify(prev));
+      const ej = next[diaEdicion].ejercicios[idx];
+      ej.catalogoId = item.id;
+      if (conNombre) ej.nombre = nombreES(item);
+      return next;
+    });
+    setVincularIdx(null);
+    mostrarToast(`Vinculado al catálogo ✓`);
+  }
+
+  function desvincularEjercicio(idx) {
+    setRutinaEdit((prev) => {
+      const next = JSON.parse(JSON.stringify(prev));
+      delete next[diaEdicion].ejercicios[idx].catalogoId;
+      return next;
+    });
+    setDetalleIdx(null);
+    mostrarToast("Desvinculado del catálogo");
   }
 
   function removeEjercicio(idx) {
@@ -242,19 +285,35 @@ export default function RutinaEditor() {
                 onRemove={removeEjercicio}
                 onMove={moveEjercicio}
                 onDuplicate={duplicarEjercicio}
+                onSugerencia={(i, item) => vincularEjercicio(i, item, true)}
+                onVincular={setVincularIdx}
+                onVerDetalle={setDetalleIdx}
               />
             ))}
-            <button
-              onClick={addEjercicio}
-              style={{
-                width: "100%", background: color + "12",
-                border: "1.5px dashed " + color + "66",
-                borderRadius: 14, padding: "14px",
-                color: color, cursor: "pointer",
-                fontSize: 14, fontFamily: "'DM Sans', sans-serif", fontWeight: 500,
-                marginTop: 4, marginBottom: 20, minHeight: 50,
-              }}
-            >+ agregar ejercicio</button>
+            <div style={{ display: "flex", gap: 8, marginTop: 4, marginBottom: 20 }}>
+              <button
+                onClick={addEjercicio}
+                style={{
+                  flex: 1, background: color + "12",
+                  border: "1.5px dashed " + color + "66",
+                  borderRadius: 14, padding: "14px",
+                  color: color, cursor: "pointer",
+                  fontSize: 14, fontFamily: "'DM Sans', sans-serif", fontWeight: 500,
+                  minHeight: 50,
+                }}
+              >+ agregar</button>
+              <button
+                onClick={() => setCatalogoAbierto(true)}
+                style={{
+                  flex: 1, background: color + "12",
+                  border: "1.5px dashed " + color + "66",
+                  borderRadius: 14, padding: "14px",
+                  color: color, cursor: "pointer",
+                  fontSize: 14, fontFamily: "'DM Sans', sans-serif", fontWeight: 500,
+                  minHeight: 50,
+                }}
+              >🔍 del catálogo</button>
+            </div>
           </>
         )}
 
@@ -281,6 +340,33 @@ export default function RutinaEditor() {
           >guardar rutina</button>
         </div>
       </div>
+
+      {catalogoAbierto && (
+        <Suspense fallback={null}>
+          <CatalogoModal modo="seleccionar" onSelect={addDesdeCatalogo} onClose={() => setCatalogoAbierto(false)} />
+        </Suspense>
+      )}
+
+      {vincularIdx !== null && (
+        <Suspense fallback={null}>
+          <CatalogoModal
+            modo="seleccionar"
+            textoInicial={dia?.ejercicios?.[vincularIdx]?.nombre || ""}
+            onSelect={(item) => vincularEjercicio(vincularIdx, item, false)}
+            onClose={() => setVincularIdx(null)}
+          />
+        </Suspense>
+      )}
+
+      {detalleIdx !== null && dia?.ejercicios?.[detalleIdx]?.catalogoId && (
+        <Suspense fallback={null}>
+          <EjercicioDetalle
+            catalogoId={dia.ejercicios[detalleIdx].catalogoId}
+            onClose={() => setDetalleIdx(null)}
+            onDesvincular={() => desvincularEjercicio(detalleIdx)}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }

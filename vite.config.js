@@ -23,7 +23,28 @@ export default defineConfig({
         ],
       },
       workbox: {
+        // Ojo: el catálogo (.json) queda fuera del precache a propósito —
+        // se descarga bajo demanda y se cachea en runtime.
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
+        runtimeCaching: [
+          {
+            // Datos del catálogo (índice + detalles): offline tras el primer uso.
+            urlPattern: /\/catalogo-[a-z]+\.v\d+\.json$/,
+            handler: 'StaleWhileRevalidate',
+            options: { cacheName: 'catalogo-datos' },
+          },
+          {
+            // GIFs y thumbnails del dataset (jsDelivr, commit pineado):
+            // los ya vistos funcionan offline; maxEntries acota el disco.
+            urlPattern: /^https:\/\/cdn\.jsdelivr\.net\/gh\/hasaneyldrm\/exercises-dataset@/,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'catalogo-media',
+              expiration: { maxEntries: 150, maxAgeSeconds: 30 * 24 * 3600 },
+              cacheableResponse: { statuses: [0, 200] },
+            },
+          },
+        ],
       },
     }),
   ],

@@ -1,5 +1,9 @@
-// Tarjeta de edición de un ejercicio: nombre, series/reps (steppers) y acciones
-// de orden (↑ ↓), duplicar (⧉) y eliminar (✕).
+// Tarjeta de edición de un ejercicio: nombre (con autocompletado del catálogo),
+// series/reps (steppers), vincular al catálogo (🔗/📖) y acciones de orden
+// (↑ ↓), duplicar (⧉) y eliminar (✕).
+import { useState } from "react";
+import { useCatalogo } from "../../hooks/useCatalogo.js";
+import { filtrarCatalogo, urlImagen, musculoES, nombreES } from "../../utils/catalogo.js";
 
 const accionBtn = {
   background: "transparent", border: "1px solid var(--border-hi)",
@@ -8,23 +12,85 @@ const accionBtn = {
   lineHeight: 1,
 };
 
-export default function EjercicioEditForm({ ej, idx, total, onUpdate, onRemove, onMove, onDuplicate }) {
+// Dropdown de sugerencias del catálogo. Vive en un componente propio para que
+// useCatalogo (y el fetch del índice) solo corra cuando la usuaria escribe.
+function Sugerencias({ texto, onPick }) {
+  const { lista } = useCatalogo();
+  if (!lista) return null;
+  const sugerencias = filtrarCatalogo(lista, { texto }).slice(0, 6);
+  if (!sugerencias.length) return null;
+  return (
+    <div
+      style={{
+        position: "absolute", top: "100%", left: 0, right: 0, zIndex: 50,
+        marginTop: 4, background: "var(--surface)", border: "1px solid var(--border-hi)",
+        borderRadius: 12, boxShadow: "0 8px 24px var(--shadow-color)", overflow: "hidden",
+      }}
+    >
+      {sugerencias.map((s) => (
+        <button
+          key={s.id}
+          // onMouseDown para ganarle al blur del input
+          onMouseDown={(e) => {
+            e.preventDefault();
+            onPick(s);
+          }}
+          style={{
+            display: "flex", alignItems: "center", gap: 10, width: "100%",
+            background: "none", border: "none", cursor: "pointer",
+            padding: "8px 10px", textAlign: "left", color: "var(--text-1)",
+          }}
+        >
+          <img
+            src={urlImagen(s)}
+            alt=""
+            loading="lazy"
+            style={{ width: 32, height: 32, borderRadius: 8, objectFit: "cover", background: "var(--surface-hi)", flexShrink: 0 }}
+            onError={(e) => (e.target.style.visibility = "hidden")}
+          />
+          <span style={{ minWidth: 0 }}>
+            <span style={{ display: "block", fontSize: 13, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+              {nombreES(s)}
+            </span>
+            <span style={{ display: "block", fontSize: 11, color: "var(--text-3)" }}>{musculoES(s.target)}</span>
+          </span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export default function EjercicioEditForm({ ej, idx, total, onUpdate, onRemove, onMove, onDuplicate, onSugerencia, onVincular, onVerDetalle }) {
   const esPrimero = idx === 0;
   const esUltimo = idx === total - 1;
+  const [conFoco, setConFoco] = useState(false);
+  // Autocompletar solo mientras se escribe un ejercicio aún sin vincular.
+  const mostrarSugerencias = conFoco && !ej.catalogoId && ej.nombre.trim().length >= 2;
 
   return (
     <div style={{ background: "var(--surface)", borderRadius: 16, padding: "16px", marginBottom: 12, border: "1px solid var(--border)", boxShadow: "var(--shadow-sm)" }}>
       <div style={{ display: "flex", gap: 10, marginBottom: 12 }}>
-        <input
-          value={ej.nombre}
-          onChange={(e) => onUpdate(idx, "nombre", e.target.value)}
-          aria-label="Nombre del ejercicio"
-          style={{
-            flex: 1, minWidth: 0, background: "var(--surface-hi)", border: "1px solid var(--border-hi)",
-            borderRadius: 10, color: "var(--text-1)", padding: "10px 12px",
-            fontSize: 14, fontFamily: "'DM Sans', sans-serif", outline: "none",
-          }}
-        />
+        <div style={{ flex: 1, minWidth: 0, position: "relative" }}>
+          <input
+            value={ej.nombre}
+            onChange={(e) => onUpdate(idx, "nombre", e.target.value)}
+            onFocus={() => setConFoco(true)}
+            onBlur={() => setConFoco(false)}
+            aria-label="Nombre del ejercicio"
+            style={{
+              width: "100%", background: "var(--surface-hi)", border: "1px solid var(--border-hi)",
+              borderRadius: 10, color: "var(--text-1)", padding: "10px 12px",
+              fontSize: 14, fontFamily: "'DM Sans', sans-serif", outline: "none",
+            }}
+          />
+          {mostrarSugerencias && <Sugerencias texto={ej.nombre} onPick={(s) => onSugerencia(idx, s)} />}
+        </div>
+        <button
+          onClick={() => (ej.catalogoId ? onVerDetalle(idx) : onVincular(idx))}
+          aria-label={ej.catalogoId ? `Ver ${ej.nombre} en el catálogo` : `Vincular ${ej.nombre} al catálogo`}
+          title={ej.catalogoId ? "Ver en el catálogo" : "Vincular al catálogo (GIF + instrucciones)"}
+          style={{ ...accionBtn, color: ej.catalogoId ? "var(--text-1)" : "var(--text-3)" }}
+        >{ej.catalogoId ? "📖" : "🔗"}</button>
         <button
           onClick={() => onRemove(idx)}
           aria-label={`Eliminar ejercicio ${ej.nombre}`}

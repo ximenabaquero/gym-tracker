@@ -24,7 +24,9 @@ function AppContent() {
   }, [vista]);
 
   return (
-    <div className={"theme-" + tema} style={{ minHeight: "100vh", background: "var(--bg)", fontFamily: "'DM Sans', sans-serif", color: "var(--text-1)" }}>
+    // id="app-root": destino de los portales de overlays (catálogo) —
+    // dentro del div con tema para que resuelvan las variables CSS.
+    <div id="app-root" className={"theme-" + tema} style={{ minHeight: "100vh", background: "var(--bg)", fontFamily: "'DM Sans', sans-serif", color: "var(--text-1)" }}>
       {!onboarded ? (
         <>
           <Toast />

@@ -1,8 +1,13 @@
+import { useState, lazy, Suspense } from "react";
 import { useGym } from "../../context/GymContext.jsx";
 import { textoColor } from "../../utils/color.js";
 import styles from "./Header.module.css";
 
+// El catálogo (y su JSON de ~1 MB) solo se descarga al abrir el explorador.
+const CatalogoModal = lazy(() => import("../catalogo/CatalogoModal.jsx"));
+
 export default function Header() {
+  const [catalogoAbierto, setCatalogoAbierto] = useState(false);
   const {
     rutina, diaActivo, semana, streak, tema, setTema, nombre,
     vista, esSemanaActual, irSemana, volverASemanaActual,
@@ -51,6 +56,15 @@ export default function Header() {
             <p className={styles.semana}>Semana del {semana}</p>
           )}
         </div>
+        <div style={{ display: "flex", gap: 8 }}>
+        <button
+          className="icon-btn"
+          onClick={() => setCatalogoAbierto(true)}
+          title="Catálogo de ejercicios"
+          aria-label="Abrir catálogo de ejercicios"
+        >
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+        </button>
         <button
           className="icon-btn"
           onClick={() => setTema((t) => (t === "dark" ? "light" : "dark"))}
@@ -63,7 +77,14 @@ export default function Header() {
             <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
           )}
         </button>
+        </div>
       </div>
+
+      {catalogoAbierto && (
+        <Suspense fallback={null}>
+          <CatalogoModal modo="explorar" onClose={() => setCatalogoAbierto(false)} />
+        </Suspense>
+      )}
     </div>
   );
 }

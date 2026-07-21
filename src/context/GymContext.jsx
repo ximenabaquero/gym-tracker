@@ -1,14 +1,15 @@
 import { createContext, useContext, useRef, useState, useEffect } from "react";
 import { RUTINA_DEFAULT, DIAS } from "../constants/rutina.js";
-import { getHoy, getCurrentWeekKey, getWeeksBefore } from "../utils/fecha.js";
+import { getHoy, getCurrentWeekKey, getWeeksBefore, addDiasKey } from "../utils/fecha.js";
 import {
-  claveRegistro, fmtPeso, progresoDia as _progresoDia, diaCompletado as _diaCompletado,
+  claveRegistro, claveNota, fmtPeso, progresoDia as _progresoDia, diaCompletado as _diaCompletado,
   calcular1RM as _calcular1RM, volumenDia as _volumenDia, calcularStreak,
 } from "../utils/registros.js";
 import { compartirResumen } from "../utils/resumen.js";
 import { primeAudio, chime } from "../utils/sonido.js";
 import { nuevoId, asignarIds } from "../utils/id.js";
-import { migrarClaves, calcularCambios } from "../utils/migracion.js";
+import { materializarSesiones, docV3Vacio } from "../utils/sesiones.js";
+import { generarRespaldo, validarRespaldo, normalizarRespaldo } from "../utils/respaldo.js";
 import { useLocalStorage } from "../hooks/useLocalStorage.js";
 import { useTimer } from "../hooks/useTimer.js";
 import { useToast } from "../hooks/useToast.js";
@@ -22,7 +23,7 @@ export function useGym() {
 }
 
 export function GymProvider({ children }) {
-  const [rutina, setRutina] = useLocalStorage("gym_rutina", RUTINA_DEFAULT);
+  const [rutina, setRutina] = useLocalStorage("gym_rutina", () => asignarIds(RUTINA_DEFAULT));
   const [registros, setRegistros] = useLocalStorage("gym_registros", {});
   const [tema, setTema] = useLocalStorage("gym_theme", "dark", { raw: true });
   // Dos preferencias separadas (antes iban juntas en gym_timer_enabled).
@@ -50,9 +51,7 @@ export function GymProvider({ children }) {
   const hoy = getHoy();
 
   function irSemana(delta) {
-    const d = new Date(semana + "T12:00:00");
-    d.setDate(d.getDate() + delta * 7);
-    const key = d.toISOString().split("T")[0];
+    const key = addDiasKey(semana, delta * 7);
     if (key > semanaActualKey) return; // no se navega al futuro
     setSemana(key);
   }
@@ -98,40 +97,84 @@ export function GymProvider({ children }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // --- Claves y pesos ---
-  const clave = (dia, ejercicio, serie, tipo = "check") =>
-    claveRegistro(semana, dia, ejercicio, serie, tipo);
+  // Modelo de sesiones (esquema v3). En la Fase 1 es una VISTA DERIVADA de
+  // (rutina, registros): gym_registros sigue siendo la fuente de verdad. Se
+  // re-materializa (con debounce) y se persiste en gym_data_v3 solo si cambió.
+  // `previo` conserva los snapshots históricos (renombrar/mover no reescribe el
+  // pasado). La migración siembra el documento en el arranque (utils/migraciones.js).
+  // En la Fase 2 el tracker pasará a escribir sesiones directamente.
+  const leerV3 = () => {
+    try { const raw = localStorage.getItem("gym_data_v3"); if (raw) return JSON.parse(raw); } catch {}
+    return docV3Vacio();
+  };
+  const [datosSesiones, setDatosSesiones] = useState(leerV3);
+  const prevDocRef = useRef(datosSesiones);
+  const ultimoSerRef = useRef(null);
+  if (ultimoSerRef.current === null) ultimoSerRef.current = JSON.stringify(prevDocRef.current);
 
-  const getPeso = (dia, ej, s) => registros[clave(dia, ej, s, "peso")] || "";
+  // Refs con los últimos datos, para el flush al desmontar (closures frescos).
+  const rutinaRef = useRef(rutina); rutinaRef.current = rutina;
+  const registrosRef = useRef(registros); registrosRef.current = registros;
 
-  const getPesoAnterior = (dia, ejNombre, s) => {
-    const semAnt = getWeeksBefore(semana, 2)[0];
-    return registros[`${semAnt}_${dia}_${ejNombre}_${s}_peso`] || null;
+  // Persiste `doc` en gym_data_v3 solo si cambió. Devuelve true si escribió.
+  const persistirV3 = (doc) => {
+    const ser = JSON.stringify(doc);
+    if (ser === ultimoSerRef.current) return false; // sin cambios: no reescribir
+    ultimoSerRef.current = ser;
+    prevDocRef.current = doc;
+    try { localStorage.setItem("gym_data_v3", ser); }
+    catch { /* QuotaExceededError u otros: gym_registros (fuente de verdad) ya está a salvo */ }
+    return true;
   };
 
-  function setPeso(dia, ej, s, val) {
+  useEffect(() => {
+    const t = setTimeout(() => {
+      const doc = materializarSesiones({ rutina, registros, previo: prevDocRef.current });
+      if (persistirV3(doc)) setDatosSesiones(doc);
+    }, 400);
+    return () => clearTimeout(t);
+  }, [rutina, registros]);
+
+  // Flush al desmontar (best-effort): escribe el último estado pendiente SIN setState
+  // (evita updates post-unmount). No es crítico: v3 se rederiva de gym_registros.
+  useEffect(() => () => {
+    persistirV3(materializarSesiones({ rutina: rutinaRef.current, registros: registrosRef.current, previo: prevDocRef.current }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // --- Claves y pesos (por id inmutable del ejercicio; ver utils/migraciones.js) ---
+  const clave = (ejId, serie, tipo = "check") => claveRegistro(semana, ejId, serie, tipo);
+
+  const getPeso = (ejId, s) => registros[clave(ejId, s, "peso")] || "";
+
+  const getPesoAnterior = (ejId, s) => {
+    const semAnt = getWeeksBefore(semana, 2)[0];
+    return registros[claveRegistro(semAnt, ejId, s, "peso")] || null;
+  };
+
+  function setPeso(ejId, s, val) {
     setRegistros((prev) => {
       const next = { ...prev };
-      const k = clave(dia, ej, s, "peso");
+      const k = clave(ejId, s, "peso");
       if (val) next[k] = val; else delete next[k];
       return next;
     });
   }
 
-  function ajustarPeso(dia, ej, s, delta) {
-    const actual = getPeso(dia, ej, s);
-    const ant = getPesoAnterior(dia, ej, s);
+  function ajustarPeso(ejId, s, delta) {
+    const actual = getPeso(ejId, s);
+    const ant = getPesoAnterior(ejId, s);
     const base = parseFloat(actual);
     const start = !isNaN(base) ? base : (ant ? parseFloat(ant) : 0);
     const nuevo = Math.max(0, (isNaN(start) ? 0 : start) + delta);
-    setPeso(dia, ej, s, nuevo === 0 ? "" : fmtPeso(nuevo));
+    setPeso(ejId, s, nuevo === 0 ? "" : fmtPeso(nuevo));
   }
 
-  function propagarPeso(dia, ejNombre, desde, totalSeries, valor) {
+  function propagarPeso(ejId, desde, totalSeries, valor) {
     setRegistros((prev) => {
       const next = { ...prev };
       for (let s = desde + 1; s < totalSeries; s++) {
-        const k = clave(dia, ejNombre, s, "peso");
+        const k = clave(ejId, s, "peso");
         if (valor) next[k] = valor; else delete next[k];
       }
       return next;
@@ -147,25 +190,25 @@ export function GymProvider({ children }) {
     }, 140);
   }
 
-  function serieHecha(ejercicio, serie) {
-    return !!registros[clave(diaActivo, ejercicio, serie, "check")];
+  function serieHecha(ejId, serie) {
+    return !!registros[clave(ejId, serie, "check")];
   }
 
-  function toggleSerie(ejercicio, totalSeries, clickedIdx, ejIdx) {
+  function toggleSerie(ejId, totalSeries, clickedIdx, ejIdx) {
     const allDoneUpTo = Array.from({ length: clickedIdx + 1 }, (_, s) => s)
-      .every((s) => registros[clave(diaActivo, ejercicio, s, "check")]);
+      .every((s) => registros[clave(ejId, s, "check")]);
     setRegistros((prev) => {
       const next = { ...prev };
       if (allDoneUpTo) {
         for (let s = clickedIdx; s < totalSeries; s++) {
-          delete next[clave(diaActivo, ejercicio, s, "check")];
+          delete next[clave(ejId, s, "check")];
         }
       } else {
         for (let s = 0; s <= clickedIdx; s++) {
-          next[clave(diaActivo, ejercicio, s, "check")] = true;
+          next[clave(ejId, s, "check")] = true;
         }
         for (let s = clickedIdx + 1; s < totalSeries; s++) {
-          delete next[clave(diaActivo, ejercicio, s, "check")];
+          delete next[clave(ejId, s, "check")];
         }
         if (timerAuto) iniciarTimer(timerDuracion);
       }
@@ -177,16 +220,16 @@ export function GymProvider({ children }) {
     }
   }
 
-  function completarTodoEjercicio(ejercicio, totalSeries, estaCompleto, ejIdx) {
+  function completarTodoEjercicio(ejId, totalSeries, estaCompleto, ejIdx) {
     setRegistros((prev) => {
       const next = { ...prev };
       if (estaCompleto) {
         for (let s = 0; s < totalSeries; s++) {
-          delete next[clave(diaActivo, ejercicio, s, "check")];
+          delete next[clave(ejId, s, "check")];
         }
       } else {
         for (let s = 0; s < totalSeries; s++) {
-          next[clave(diaActivo, ejercicio, s, "check")] = true;
+          next[clave(ejId, s, "check")] = true;
         }
         if (timerAuto) iniciarTimer(timerDuracion);
       }
@@ -195,12 +238,12 @@ export function GymProvider({ children }) {
     if (!estaCompleto) scrollAlSiguiente(ejIdx);
   }
 
-  // --- Notas ---
-  const getNota = (dia) => registros[`${semana}_${dia}_nota`] || "";
+  // --- Notas (siguen siendo por día) ---
+  const getNota = (dia) => registros[claveNota(semana, dia)] || "";
   function setNota(dia, val) {
     setRegistros((prev) => {
       const next = { ...prev };
-      const k = `${semana}_${dia}_nota`;
+      const k = claveNota(semana, dia);
       if (val) next[k] = val; else delete next[k];
       return next;
     });
@@ -222,10 +265,60 @@ export function GymProvider({ children }) {
   const progresoDia = (dia) => _progresoDia(registros, semana, dia, rutina);
   const diaCompletado = (dia) => _diaCompletado(registros, semana, dia, rutina);
   const volumenDia = (dia) => _volumenDia(registros, semana, dia, rutina);
-  const calcular1RM = (ej, totalSeries, reps) => _calcular1RM(registros, semana, diaActivo, ej, totalSeries, reps);
+  const calcular1RM = (ejId, totalSeries, reps) => _calcular1RM(registros, semana, ejId, totalSeries, reps);
   const streak = calcularStreak(registros, rutina);
 
   const compartir = () => compartirResumen(registros, rutina, semana, mostrarToast, nombre);
+
+  // --- Respaldo completo (rutina + historial + preferencias) ---
+  async function exportarRespaldo() {
+    const { descargar } = await import("../utils/rutinaIO.js");
+    const respaldo = generarRespaldo({
+      rutina, // la guardada, no el draft del editor
+      registros,
+      prefs: { tema, timerAuto, sonido, nombre },
+    });
+    descargar(JSON.stringify(respaldo, null, 2), `xime-respaldo-${semanaActualKey}.json`, "application/json");
+    mostrarToast("Copia de seguridad descargada ✓");
+  }
+
+  async function restaurarRespaldo(file) {
+    try {
+      const texto = await file.text();
+      const obj = JSON.parse(texto);
+      validarRespaldo(obj);
+      const datos = normalizarRespaldo(obj); // respaldos v1 se migran al vuelo
+      // Rollback: guardar los crudos actuales antes de pisar nada.
+      try {
+        localStorage.setItem(
+          "gym_backup_pre_import",
+          JSON.stringify({
+            fecha: new Date().toISOString(),
+            rutina: localStorage.getItem("gym_rutina"),
+            registros: localStorage.getItem("gym_registros"),
+          })
+        );
+      } catch {}
+      setRutina(datos.rutina);
+      setRegistros(datos.registros);
+      if (datos.prefs) {
+        if (datos.prefs.tema) setTema(datos.prefs.tema);
+        if (typeof datos.prefs.timerAuto === "boolean") setTimerAuto(datos.prefs.timerAuto);
+        if (typeof datos.prefs.sonido === "boolean") setSonido(datos.prefs.sonido);
+        if (datos.prefs.nombre) setNombre(datos.prefs.nombre);
+      }
+      setOnboarded(true);
+      setVista("tracker");
+      setRutinaEdit(null);
+      // Las sesiones v3 se reconstruyen desde los datos restaurados (los snapshots
+      // salen de la rutina restaurada, no del gym_data_v3 del navegador).
+      prevDocRef.current = docV3Vacio();
+      ultimoSerRef.current = null;
+      mostrarToast("Respaldo restaurado ✓");
+    } catch (err) {
+      mostrarToast(err?.message || "No se pudo leer el respaldo");
+    }
+  }
 
   // --- Onboarding: aplicar una rutina de inicio (plantilla / vacía / ejemplo / import) ---
   function iniciarConRutina(rutinaBase, { editar = false } = {}) {
@@ -255,9 +348,8 @@ export function GymProvider({ children }) {
   function guardarRutina() {
     const clean = JSON.parse(JSON.stringify(rutinaEdit));
     DIAS.forEach((d) => { if (clean[d]) delete clean[d]._saved; });
-    // Renombrados / cambios de día: migrar sus claves de registros para no perder historial.
-    const cambios = calcularCambios(rutina, clean, DIAS);
-    if (cambios.length) setRegistros((prev) => migrarClaves(prev, cambios));
+    // Las claves de registros van por id inmutable: renombrar o mover de día
+    // no requiere migrar nada (el historial sigue al ejercicio solo).
     setRutina(clean);
     setVista("tracker");
     setRutinaEdit(null);
@@ -287,8 +379,11 @@ export function GymProvider({ children }) {
     serieHecha, toggleSerie, completarTodoEjercicio, getNota, setNota, limpiarSemana,
     // derivados
     progresoDia, diaCompletado, volumenDia, calcular1RM, streak,
+    // modelo de sesiones (v3, vista derivada — consumo futuro)
+    datosSesiones,
     // acciones
     mostrarToast, compartir, irAVista, guardarRutina, cancelarEdicion,
+    exportarRespaldo, restaurarRespaldo,
   };
 
   return <GymContext.Provider value={value}>{children}</GymContext.Provider>;

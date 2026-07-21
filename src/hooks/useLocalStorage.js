@@ -4,13 +4,19 @@ import { useState, useEffect } from "react";
 // con { raw: true } guarda/lee el string tal cual (ej. el tema).
 export function useLocalStorage(key, initialValue, { raw = false } = {}) {
   const [value, setValue] = useState(() => {
+    let stored = null;
     try {
-      const stored = localStorage.getItem(key);
+      stored = localStorage.getItem(key);
       if (stored === null || stored === "null") {
         return typeof initialValue === "function" ? initialValue() : initialValue;
       }
       return raw ? stored : JSON.parse(stored);
     } catch {
+      // JSON corrupto: preservar el crudo antes de que el efecto de escritura
+      // lo sobreescriba con el valor inicial (evita pérdida silenciosa).
+      try {
+        if (stored != null) localStorage.setItem(key + "_corrupto", stored);
+      } catch {}
       return typeof initialValue === "function" ? initialValue() : initialValue;
     }
   });

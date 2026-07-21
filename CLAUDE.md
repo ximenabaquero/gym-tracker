@@ -46,17 +46,27 @@ La app estaba en un solo archivo y se componentizó. Dónde vive cada cosa:
   color) se quedan **inline** porque dependen del estado.
 
 ## Modelo de datos (`localStorage`)
-- `gym_rutina` — objeto por día `{ label, color, ejercicios: [{ nombre, series, reps, catalogoId? }] }`.
-  `catalogoId` (opcional) vincula el ejercicio al catálogo para ver su GIF/instrucciones.
-- `gym_registros` — mapa plano de claves:
-  - `${semana}_${dia}_${ejercicio}_${serie}_check` → `true`
-  - `${semana}_${dia}_${ejercicio}_${serie}_peso`  → string (kg)
-  - `${semana}_${dia}_nota` → string
-  - `semana` es la clave del lunes en ISO (`YYYY-MM-DD`).
-- `gym_theme` (`"dark"`|`"light"`) y `gym_timer_enabled` (`true`/`false`).
 
-Usa siempre `claveRegistro(semana, dia, ej, serie, tipo)` de `utils/registros.js` para no
-romper el formato de las claves.
+Esquema **versionado** (`gym_schema_version`); las migraciones corren en cadena al arrancar
+(`utils/migraciones.js`, invocado desde `main.jsx`). Ver el detalle en el [README](README.md).
+
+- `gym_rutina` — objeto por día `{ label, color, ejercicios: [{ id, nombre, series, reps, catalogoId? }] }`.
+  `id` (`ej_…`) es **estable** (no se pierde el historial al renombrar/mover). `catalogoId`
+  (opcional) vincula el ejercicio al catálogo para ver su GIF/instrucciones.
+- `gym_registros` — mapa plano, **por id inmutable** (fuente de verdad del entrenamiento):
+  - `${semana}_${ejId}_${serie}_check` → `true`
+  - `${semana}_${ejId}_${serie}_peso`  → string (kg)
+  - `${semana}_${dia}_nota` → string  (las notas siguen siendo por día)
+  - `semana` es la clave del lunes en ISO (`YYYY-MM-DD`), calendario **local**.
+- `gym_data_v3` — **modelo de sesiones** `{ sesiones, series }` (`utils/sesiones.js`). En la Fase 1
+  es una **vista derivada** de `(rutina, registros)`: `GymContext` la re-materializa y persiste en
+  cada carga; el tracker sigue escribiendo en `gym_registros`. Fase 2 invertirá esto.
+- `gym_theme` (`"dark"`|`"light"`), `gym_timer_auto` y `gym_sonido` (`true`/`false`), `gym_onboarded`,
+  `gym_nombre`.
+- Respaldos: `gym_backup_v1`, `gym_backup_v2`, `gym_backup_pre_import`, `gym_migracion_error`.
+
+Usa siempre `claveRegistro(semana, ejId, serie, tipo)` / `claveNota(semana, dia)` de
+`utils/registros.js` para no romper el formato de las claves.
 
 ## Fotos de progreso (Supabase)
 

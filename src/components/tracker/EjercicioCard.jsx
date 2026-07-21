@@ -12,9 +12,9 @@ export default function EjercicioCard({ ej, index }) {
   const color = rutina[diaActivo]?.color;
   const cTxt = textoColor(color, tema);
 
-  const seriesHechas = Array.from({ length: ej.series }).filter((_, s) => serieHecha(ej.nombre, s)).length;
+  const seriesHechas = Array.from({ length: ej.series }).filter((_, s) => serieHecha(ej.id, s)).length;
   const ejCompleto = seriesHechas === ej.series;
-  const rm1 = calcular1RM(ej.nombre, ej.series, ej.reps);
+  const rm1 = calcular1RM(ej.id, ej.series, ej.reps);
 
   return (
     <div
@@ -51,7 +51,7 @@ export default function EjercicioCard({ ej, index }) {
         <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
           <button
             className="completar-btn"
-            onClick={() => completarTodoEjercicio(ej.nombre, ej.series, ejCompleto, index)}
+            onClick={() => completarTodoEjercicio(ej.id, ej.series, ejCompleto, index)}
             style={{ color: ejCompleto ? cTxt : "var(--text-3)" }}
           >
             {ejCompleto ? "desmarcar" : "todo ✓"}
@@ -66,7 +66,7 @@ export default function EjercicioCard({ ej, index }) {
       </div>
       <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
         {Array.from({ length: ej.series }).map((_, s) => (
-          <SerieRow key={s} ejNombre={ej.nombre} totalSeries={ej.series} serie={s} ejIdx={index} color={color} />
+          <SerieRow key={s} ej={ej} totalSeries={ej.series} serie={s} ejIdx={index} color={color} />
         ))}
       </div>
 

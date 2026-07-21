@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useGym } from "../../context/GymContext.jsx";
 import { DIAS } from "../../constants/rutina.js";
 import { getWeeksBefore } from "../../utils/fecha.js";
-import { getMaxPeso } from "../../utils/registros.js";
+import { getMaxPeso, claveRegistro, claveNota } from "../../utils/registros.js";
 import { textoColor } from "../../utils/color.js";
 import Sparkline from "./Sparkline.jsx";
 
@@ -70,7 +70,7 @@ export default function HistorialView() {
             ejs.forEach((e) => {
               for (let s = 0; s < e.series; s++) {
                 total++;
-                if (registros[`${semanaActual}_${dia}_${e.nombre}_${s}_check`]) done++;
+                if (registros[claveRegistro(semanaActual, e.id, s)]) done++;
               }
             });
             const pct = total ? done / total : 0;
@@ -111,10 +111,10 @@ export default function HistorialView() {
               {dia} — {rutina[dia].label}
             </p>
             {rutina[dia].ejercicios.map((ej) => {
-              const vals = weeks.map((w) => getMaxPeso(registros, w, ej.nombre));
+              const vals = weeks.map((w) => getMaxPeso(registros, w, ej.id));
               const lastVal = vals.filter((v) => v !== null).slice(-1)[0];
               return (
-                <div key={ej.nombre} style={{
+                <div key={ej.id || ej.nombre} style={{
                   display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12,
                   paddingBottom: 10, marginBottom: 10, borderBottom: "1px solid var(--border)",
                 }}>
@@ -136,7 +136,7 @@ export default function HistorialView() {
       {(() => {
         const notes = DIAS
           .filter((d) => rutina[d]?.ejercicios?.length > 0)
-          .map((d) => ({ dia: d, nota: registros[`${semanaActual}_${d}_nota`] }))
+          .map((d) => ({ dia: d, nota: registros[claveNota(semanaActual, d)] }))
           .filter((x) => x.nota);
         if (!notes.length) return null;
         return (

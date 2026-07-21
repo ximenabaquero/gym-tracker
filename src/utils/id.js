@@ -1,10 +1,11 @@
-// Id estable y corto para cada ejercicio. Se usa internamente para no perder el
-// historial cuando el ejercicio se renombra o se mueve de día (ver utils/migracion.js).
-export function nuevoId() {
+// Id estable y corto. Por defecto para ejercicios ("ej_"), pero acepta un prefijo
+// para otras entidades (sesiones "ses_", series "set_"). El id del ejercicio no
+// pierde el historial cuando se renombra o se mueve de día (ver utils/migraciones.js).
+export function nuevoId(prefijo = "ej_") {
   try {
-    if (typeof crypto !== "undefined" && crypto.randomUUID) return "ej_" + crypto.randomUUID().slice(0, 8);
+    if (typeof crypto !== "undefined" && crypto.randomUUID) return prefijo + crypto.randomUUID().slice(0, 8);
   } catch {}
-  return "ej_" + Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+  return prefijo + Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
 }
 
 // Clona una rutina y asigna un id a cada ejercicio que no lo tenga. Se usa al aplicar

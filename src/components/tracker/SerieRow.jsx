@@ -1,15 +1,15 @@
 import { useGym } from "../../context/GymContext.jsx";
 import { textoColor } from "../../utils/color.js";
 
-export default function SerieRow({ ejNombre, totalSeries, serie, ejIdx, color }) {
+export default function SerieRow({ ej, totalSeries, serie, ejIdx, color }) {
   const {
-    diaActivo, serieHecha, getPeso, getPesoAnterior,
+    serieHecha, getPeso, getPesoAnterior,
     toggleSerie, ajustarPeso, setPeso, propagarPeso, tema,
   } = useGym();
 
-  const hecha = serieHecha(ejNombre, serie);
-  const peso = getPeso(diaActivo, ejNombre, serie);
-  const pesoAnt = getPesoAnterior(diaActivo, ejNombre, serie);
+  const hecha = serieHecha(ej.id, serie);
+  const peso = getPeso(ej.id, serie);
+  const pesoAnt = getPesoAnterior(ej.id, serie);
   const cTxt = textoColor(color, tema);
 
   const mostrarTodas = peso && serie === 0 && totalSeries > 1;
@@ -21,7 +21,7 @@ export default function SerieRow({ ejNombre, totalSeries, serie, ejIdx, color })
       <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
         <button
           className={"serie-circle" + (hecha ? " hecha" : "")}
-          onClick={() => toggleSerie(ejNombre, totalSeries, serie, ejIdx)}
+          onClick={() => toggleSerie(ej.id, totalSeries, serie, ejIdx)}
           aria-label={`Serie ${serie + 1}, ${hecha ? "completada" : "pendiente"}`}
           aria-pressed={hecha}
           style={{
@@ -30,17 +30,17 @@ export default function SerieRow({ ejNombre, totalSeries, serie, ejIdx, color })
             borderColor: color,
           }}
         >{serie + 1}</button>
-        <button className="pw-step" onClick={() => ajustarPeso(diaActivo, ejNombre, serie, -2.5)} title="−2.5 kg" aria-label="Bajar 2.5 kilos">−</button>
+        <button className="pw-step" onClick={() => ajustarPeso(ej.id, serie, -2.5)} title="−2.5 kg" aria-label="Bajar 2.5 kilos">−</button>
         <input
           className="peso-input"
           type="text" inputMode="decimal" placeholder={pesoAnt ? `${pesoAnt}` : "kg"}
           value={peso}
-          onChange={(e) => setPeso(diaActivo, ejNombre, serie, e.target.value)}
+          onChange={(e) => setPeso(ej.id, serie, e.target.value)}
           onFocus={(e) => e.target.select()}
           aria-label={`Peso de la serie ${serie + 1} en kilos`}
           style={hecha ? { borderColor: color + "70" } : {}}
         />
-        <button className="pw-step" onClick={() => ajustarPeso(diaActivo, ejNombre, serie, 2.5)} title="+2.5 kg" aria-label="Subir 2.5 kilos">+</button>
+        <button className="pw-step" onClick={() => ajustarPeso(ej.id, serie, 2.5)} title="+2.5 kg" aria-label="Subir 2.5 kilos">+</button>
       </div>
 
       {/* Fila de ayuda — alineada bajo el peso, solo cuando aplica */}
@@ -49,7 +49,7 @@ export default function SerieRow({ ejNombre, totalSeries, serie, ejIdx, color })
           {mostrarTodas && (
             <button
               className="chip-btn"
-              onClick={() => propagarPeso(diaActivo, ejNombre, serie, totalSeries, peso)}
+              onClick={() => propagarPeso(ej.id, serie, totalSeries, peso)}
               style={{ color: cTxt }}
               title="Aplicar este peso a todas las series"
             >= todas</button>
@@ -57,7 +57,7 @@ export default function SerieRow({ ejNombre, totalSeries, serie, ejIdx, color })
           {mostrarPrev && (
             <button
               className="chip-btn"
-              onClick={() => setPeso(diaActivo, ejNombre, serie, String(pesoAnt))}
+              onClick={() => setPeso(ej.id, serie, String(pesoAnt))}
               style={{ color: "var(--text-3)" }}
               title="Usar el peso de la semana pasada"
             >↑ {pesoAnt} kg</button>

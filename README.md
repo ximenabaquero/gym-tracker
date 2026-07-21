@@ -57,9 +57,11 @@ WorkoutSet     { id, sessionId, routineExerciseId, exerciseNameSnapshot, setNumb
 ```
 
 **Fase 1 (actual):** `gym_data_v3` es una **vista derivada** de `(rutina, registros)`. La migración
-lo siembra y `GymContext` lo re-materializa (con debounce, solo si cambió) y persiste; nunca queda
-obsoleto mientras el tracker escriba en `gym_registros` (la fuente de verdad). Garantías del modelo
-(`materializarSesiones` es pura y determinista):
+lo siembra y `GymContext` lo re-materializa (con debounce, solo si cambió) y persiste. Tiene
+**consistencia eventual ≤400 ms**: `gym_registros` (la fuente de verdad) se escribe síncrono y v3
+puede quedar hasta ~400 ms atrasado; al desmontar se cancela el timer a propósito (sin flush, para
+evitar escrituras obsoletas) y se repara en el siguiente montaje — no hay pérdida de datos.
+Garantías del modelo (`materializarSesiones` es pura y determinista):
 
 - **IDs deterministas**, no aleatorios: `set_legacy_${weekKey}_${ejId}_${setNumber}` y
   `ses_legacy_${weekKey}_${routineDayId}` (huérfanos: `ses_legacy_${weekKey}_orphan`). Dos

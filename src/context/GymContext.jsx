@@ -112,35 +112,24 @@ export function GymProvider({ children }) {
   const ultimoSerRef = useRef(null);
   if (ultimoSerRef.current === null) ultimoSerRef.current = JSON.stringify(prevDocRef.current);
 
-  // Refs con los últimos datos, para el flush al desmontar (closures frescos).
-  const rutinaRef = useRef(rutina); rutinaRef.current = rutina;
-  const registrosRef = useRef(registros); registrosRef.current = registros;
-
-  // Persiste `doc` en gym_data_v3 solo si cambió. Devuelve true si escribió.
-  const persistirV3 = (doc) => {
-    const ser = JSON.stringify(doc);
-    if (ser === ultimoSerRef.current) return false; // sin cambios: no reescribir
-    ultimoSerRef.current = ser;
-    prevDocRef.current = doc;
-    try { localStorage.setItem("gym_data_v3", ser); }
-    catch { /* QuotaExceededError u otros: gym_registros (fuente de verdad) ya está a salvo */ }
-    return true;
-  };
-
+  // Consistencia eventual (≤400 ms): gym_data_v3 es una VISTA DERIVADA; gym_registros
+  // (fuente de verdad) se escribe síncrono, y v3 se re-materializa con debounce. Al
+  // desmontar se cancela el timer pendiente A PROPÓSITO (no hay flush): v3 puede quedar
+  // hasta 400 ms atrasado sin pérdida de datos y se repara en el siguiente montaje. Un
+  // flush en unmount arriesgaría escrituras obsoletas (tras restaurar/otra pestaña/transición).
   useEffect(() => {
     const t = setTimeout(() => {
       const doc = materializarSesiones({ rutina, registros, previo: prevDocRef.current });
-      if (persistirV3(doc)) setDatosSesiones(doc);
+      const ser = JSON.stringify(doc);
+      if (ser === ultimoSerRef.current) return; // sin cambios: no reescribir
+      ultimoSerRef.current = ser;
+      prevDocRef.current = doc;
+      setDatosSesiones(doc);
+      try { localStorage.setItem("gym_data_v3", ser); }
+      catch { /* QuotaExceededError u otros: gym_registros (fuente de verdad) ya está a salvo */ }
     }, 400);
     return () => clearTimeout(t);
   }, [rutina, registros]);
-
-  // Flush al desmontar (best-effort): escribe el último estado pendiente SIN setState
-  // (evita updates post-unmount). No es crítico: v3 se rederiva de gym_registros.
-  useEffect(() => () => {
-    persistirV3(materializarSesiones({ rutina: rutinaRef.current, registros: registrosRef.current, previo: prevDocRef.current }));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 
   // --- Claves y pesos (por id inmutable del ejercicio; ver utils/migraciones.js) ---
   const clave = (ejId, serie, tipo = "check") => claveRegistro(semana, ejId, serie, tipo);

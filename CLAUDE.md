@@ -31,10 +31,19 @@ La app estaba en un solo archivo y se componentizó. Dónde vive cada cosa:
   solo necesita saber si hay un descanso abierto usa `hayDescanso` (booleano, en `useGym`).
   El valor del contexto va memoizado y las acciones son `useCallback`: **si añades algo al
   contexto, memoízalo también** o la optimización se pierde.
+  Los efectos (arrancar el descanso, vibrar, hacer scroll) van **fuera** de los updaters de
+  `setState`: React puede invocarlos dos veces y el timer arrancaría por duplicado.
 - **`constants/`** — `rutina.js` (RUTINA_DEFAULT, DIAS, COLORES_PRESET) y `layout.js` (TABBAR_H).
 - **`utils/`** — lógica **pura** y testeable, sin React:
+  - `almacen.js` — **la única capa que sabe cómo está guardado el entrenamiento.** Habla en
+    términos del dominio (`pesoDeSerie`, `conNota`, `sinSemana`…), nunca de claves. Ni el
+    contexto ni los componentes construyen una clave: si necesitas leer o escribir
+    entrenamientos, **importa de aquí**. Las escrituras son puras (devuelven un `datos`
+    nuevo), para poder usarlas dentro de un updater de `setState`. El parámetro `datos` es
+    OPACO a propósito: hoy es el mapa plano, en la Fase 4 será el documento de sesiones, y
+    ese cambio se reduce a reescribir el interior de este archivo.
   - `fecha.js` — semana actual (empieza lunes), días, semanas anteriores.
-  - `registros.js` — claves de `registros`, progreso, 1RM (Epley), volumen, streak,
+  - `registros.js` — formato plano: claves, progreso, 1RM (Epley), volumen, streak,
     `indexarMaxPesos` (índice `{semana → {ejId → maxPeso}}` en **una** pasada; el historial
     lo memoiza por `registros`, no lo llames por ejercicio dentro de un bucle).
   - `records.js` — récords personales (PR). El récord es el **mejor peso** de cada

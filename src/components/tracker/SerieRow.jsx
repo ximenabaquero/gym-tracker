@@ -2,6 +2,7 @@ import { useCallback } from "react";
 import { useGym } from "../../context/GymContext.jsx";
 import { useCampoDiferido } from "../../hooks/useCampoDiferido.js";
 import { textoColor } from "../../utils/color.js";
+import { esCalentamiento } from "../../utils/almacen.js";
 
 export default function SerieRow({ ej, totalSeries, serie, ejIdx, color }) {
   const {
@@ -14,6 +15,7 @@ export default function SerieRow({ ej, totalSeries, serie, ejIdx, color }) {
   const peso = getPeso(ej.id, serie);
   const pesoAnt = getPesoAnterior(ej.id, serie);
   const cTxt = textoColor(color, tema);
+  const calentamiento = esCalentamiento(ej, serie);
   // Reps anotadas. Vacío significa "hice las que marca la rutina", así que el objetivo
   // va de placeholder: solo se teclea aquí cuando el día se salió del plan.
   const reps = getReps(ej.id, serie);
@@ -45,11 +47,16 @@ export default function SerieRow({ ej, totalSeries, serie, ejIdx, color }) {
       {/* Controles principales — fila fija, nunca envuelve */}
       <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
         <button
-          className={"serie-circle" + (hecha ? " hecha" : "")}
+          className={"serie-circle" + (hecha ? " hecha" : "") + (calentamiento ? " calentamiento" : "")}
           onClick={() => toggleSerie(ej.id, totalSeries, serie, ejIdx)}
-          aria-label={`Serie ${serie + 1}, ${hecha ? "completada" : "pendiente"}`}
+          aria-label={`Serie ${serie + 1}${calentamiento ? " (calentamiento)" : ""}, ${hecha ? "completada" : "pendiente"}`}
           aria-pressed={hecha}
-          style={{
+          title={calentamiento ? "Calentamiento: no cuenta como volumen de trabajo" : undefined}
+          style={calentamiento ? {
+            color: hecha ? "var(--on-accent)" : "var(--text-3)",
+            background: hecha ? "var(--text-faint)" : "transparent",
+            borderColor: "var(--text-faint)",
+          } : {
             color: hecha ? "var(--on-accent)" : cTxt,
             background: hecha ? color : "transparent",
             borderColor: color,

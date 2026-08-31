@@ -102,9 +102,11 @@ export function diaCompletado(registros, semana, dia, rutina) {
 
 // 1RM estimado (Epley): peso × (1 + reps/30). Cada serie usa SUS repeticiones:
 // levantar 60×5 y 60×12 no es lo mismo aunque el peso coincida.
-export function calcular1RM(registros, semana, ejId, totalSeries, objetivo) {
+// `desde` permite saltarse las series de calentamiento: aproximar el 1RM con una
+// serie ligera no dice nada.
+export function calcular1RM(registros, semana, ejId, totalSeries, objetivo, desde = 0) {
   let max1rm = null;
-  for (let s = 0; s < totalSeries; s++) {
+  for (let s = desde; s < totalSeries; s++) {
     const peso = parseFloat(registros[claveRegistro(semana, ejId, s, "peso")]);
     if (isNaN(peso) || peso <= 0) continue;
     const { reps } = repsEfectivas(registros, semana, ejId, s, objetivo);
@@ -115,6 +117,20 @@ export function calcular1RM(registros, semana, ejId, totalSeries, objetivo) {
   return max1rm;
 }
 
+// Cuántas series iniciales de un ejercicio son de calentamiento. Es una propiedad de
+// la RUTINA (las primeras N series), no de cada día: así no hay que marcar nada durante
+// el entreno, que es donde la app tiene que estorbar lo mínimo.
+export function seriesCalentamiento(ej) {
+  const n = parseInt(ej?.calentamiento, 10);
+  if (!Number.isFinite(n) || n <= 0) return 0;
+  return Math.min(n, ej?.series ?? 0);
+}
+
+// ¿Es esta serie un calentamiento? Son siempre las primeras.
+export function esCalentamiento(ej, serie) {
+  return serie < seriesCalentamiento(ej);
+}
+
 // Volumen del día: `{ kg, estimado }`, o null si no hay nada que sumar.
 // `estimado` es true si ALGUNA serie tuvo que usar las reps de la rutina en vez de
 // unas anotadas — es lo que decide si la app enseña "≈" o el número exacto.
@@ -123,7 +139,8 @@ export function volumenDia(registros, semana, dia, rutina) {
   let kg = 0;
   let estimado = false;
   ejs.forEach((e) => {
-    for (let s = 0; s < e.series; s++) {
+    const cal = seriesCalentamiento(e);
+    for (let s = cal; s < e.series; s++) { // el calentamiento no es volumen de trabajo
       if (!registros[claveRegistro(semana, e.id, s, "check")]) continue;
       const p = parseFloat(registros[claveRegistro(semana, e.id, s, "peso")]);
       if (isNaN(p) || p <= 0) continue;

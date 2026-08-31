@@ -105,7 +105,11 @@ La app estaba en un solo archivo y se componentizó. Dónde vive cada cosa:
 Esquema **versionado** (`gym_schema_version`); las migraciones corren en cadena al arrancar
 (`utils/migraciones.js`, invocado desde `main.jsx`). Ver el detalle en el [README](README.md).
 
-- `gym_rutina` — objeto por día `{ label, color, ejercicios: [{ id, nombre, series, reps, catalogoId? }] }`.
+- `gym_rutina` — objeto por día `{ label, color, ejercicios: [{ id, nombre, series, reps, calentamiento?, catalogoId? }] }`.
+  `calentamiento` (opcional, entero) = cuántas de las PRIMERAS series son de calentamiento.
+  Es propiedad de la rutina y no de cada día, para no pedir un toque más durante el entreno.
+  No suman volumen ni entran en el 1RM; sí cuentan para el progreso del día (hay que hacerlas)
+  y **no afectan a récords ni sparklines**, porque el máximo lo pone la serie de trabajo.
   `id` (`ej_…`) es **estable** (no se pierde el historial al renombrar/mover). `catalogoId`
   (opcional) vincula el ejercicio al catálogo para ver su GIF/instrucciones.
 - `gym_registros` — mapa plano, **por id inmutable** (fuente de verdad del entrenamiento):

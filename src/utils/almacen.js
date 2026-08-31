@@ -28,6 +28,8 @@ import {
   repsAnotadas as _repsAnotadas,
   repsEfectivas as _repsEfectivas,
   rirAnotado as _rirAnotado,
+  seriesCalentamiento as _seriesCalentamiento,
+  esCalentamiento as _esCalentamiento,
 } from "./registros.js";
 import { progresionEjercicio as _progresionEjercicio } from "./progresion.js";
 
@@ -189,7 +191,12 @@ export function sinSemana(datos, semana) {
 export const progresoDeDia = (datos, semana, dia, rutina) => _progresoDia(datos, semana, dia, rutina);
 export const diaCompletado = (datos, semana, dia, rutina) => _diaCompletado(datos, semana, dia, rutina);
 export const volumenDeDia = (datos, semana, dia, rutina) => _volumenDia(datos, semana, dia, rutina);
-export const estimacion1RM = (datos, semana, ejId, totalSeries, reps) => _calcular1RM(datos, semana, ejId, totalSeries, reps);
+export const estimacion1RM = (datos, semana, ejId, totalSeries, reps, desde = 0) =>
+  _calcular1RM(datos, semana, ejId, totalSeries, reps, desde);
+// Calentamiento: propiedad de la rutina, no de los registros. Se reexporta desde aquí
+// para que la app tenga un solo sitio del que preguntar por el entrenamiento.
+export const seriesCalentamiento = (ej) => _seriesCalentamiento(ej);
+export const esCalentamiento = (ej, serie) => _esCalentamiento(ej, serie);
 export const rachaSemanal = (datos, rutina, semanaActual) => _calcularStreak(datos, rutina, semanaActual);
 export const indiceMaxPesos = (datos) => _indexarMaxPesos(datos);
 // Lee ese índice. Va aquí y no suelto porque el índice lo produce esta misma capa.

@@ -13,6 +13,7 @@
 // Ver el modelo en el README (WorkoutSession / WorkoutSet / RoutineExercise).
 
 import { DIAS } from "../constants/rutina.js";
+import { seriesCalentamiento } from "./registros.js";
 
 const RE_FECHA = /^\d{4}-\d{2}-\d{2}$/;
 const LABEL_ORPHAN = "Ejercicios eliminados";
@@ -50,7 +51,10 @@ function indexarRutina(rutina) {
       if (!e?.id) return;
       (diasPorId[e.id] || (diasPorId[e.id] = [])).push(dia);
       if (!(e.id in mapa)) {
-        mapa[e.id] = { dia, label: d?.label ?? "", nombre: e.nombre ?? "", reps: e.reps ?? null };
+        mapa[e.id] = {
+          dia, label: d?.label ?? "", nombre: e.nombre ?? "", reps: e.reps ?? null,
+          calentamiento: seriesCalentamiento(e),
+        };
       }
     });
   });
@@ -203,7 +207,7 @@ export function materializarSesiones({ rutina, registros, previo } = {}) {
       repsSource: reps.has(celda) ? "manual" : null,
       targetRepsSnapshot,
       rir: rires.has(celda) ? rires.get(celda) : null,
-      type: "working",
+      type: !isOrphan && setNumber < (mapa[ejId]?.calentamiento || 0) ? "warmup" : "working",
       completed,
       completedAt: null,
       orphaned: isOrphan,
@@ -279,6 +283,7 @@ function marcaISO(tiempos, meta, extremo) {
 export function volumenEstimadoLegado(series) {
   let vol = 0;
   for (const s of series || []) {
+    if (s.type === "warmup") continue; // el calentamiento no es volumen de trabajo
     if (s.completed && s.weightKg != null && s.targetRepsSnapshot != null) {
       vol += s.weightKg * s.targetRepsSnapshot;
     }

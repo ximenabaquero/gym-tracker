@@ -51,6 +51,9 @@ export default function RutinaEditor() {
       const next = JSON.parse(JSON.stringify(prev));
       if (campo === "nombre") {
         next[diaEdicion].ejercicios[idx].nombre = valor;
+      } else if (campo === "calentamiento") {
+        // A diferencia de series/reps, aquí el 0 es el valor normal (sin calentamiento).
+        next[diaEdicion].ejercicios[idx].calentamiento = Math.max(0, parseInt(valor) || 0);
       } else {
         next[diaEdicion].ejercicios[idx][campo] = Math.max(1, parseInt(valor) || 1);
       }

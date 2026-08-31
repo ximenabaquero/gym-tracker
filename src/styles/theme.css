@@ -40,6 +40,8 @@ body { background: var(--bg); }
   font-family: 'Space Mono', monospace; flex-shrink: 0;
 }
 .serie-circle:active { transform: scale(0.92); }
+/* Calentamiento: borde discontinuo y color apagado. Se hace, pero no es trabajo. */
+.serie-circle.calentamiento { border-style: dashed; font-weight: 400; }
 .serie-circle.hecha { color: var(--on-accent) !important; }
 
 .ejercicio-card {

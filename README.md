@@ -24,7 +24,8 @@ y es idempotente (el gate de versión corta si ya está al día).
 
 ### Claves de `localStorage`
 
-- `gym_rutina` — rutina por día: `{ [DIA]: { label, color, ejercicios: [{ id, nombre, series, reps, catalogoId? }] } }`.
+- `gym_rutina` — rutina por día: `{ [DIA]: { label, color, ejercicios: [{ id, nombre, series, reps, calentamiento?, catalogoId? }] } }`.
+  `calentamiento` = cuántas de las primeras series lo son; no suman volumen ni 1RM.
   El `id` (`ej_…`) es **estable**: renombrar o mover un ejercicio no rompe su historial.
 - `gym_registros` — **historial plano** (fuente de verdad del entrenamiento):
   - `${semana}_${ejId}_${serie}_check` → `true`

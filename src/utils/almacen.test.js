@@ -337,3 +337,56 @@ describe("duración de la sesión", () => {
     expect(almacen.duracionDeDia(almacen.sinSemana(d, W), W, DIA)).toBe(null);
   });
 });
+
+describe("series de calentamiento", () => {
+  // 3 series: la primera es calentamiento (20 kg), las otras dos de trabajo (60 y 62.5).
+  const ejercicio = { id: EJ, nombre: "Hip Thrust", series: 3, reps: 10, calentamiento: 1 };
+  const rutina = { MARTES: { label: "Lower", color: "#f00", ejercicios: [ejercicio] } };
+  const datos = {
+    [claveRegistro(W, EJ, 0, "peso")]: "20", [claveRegistro(W, EJ, 0, "check")]: true,
+    [claveRegistro(W, EJ, 1, "peso")]: "60", [claveRegistro(W, EJ, 1, "check")]: true,
+    [claveRegistro(W, EJ, 2, "peso")]: "62.5", [claveRegistro(W, EJ, 2, "check")]: true,
+  };
+
+  it("son SIEMPRE las primeras series", () => {
+    expect(almacen.esCalentamiento(ejercicio, 0)).toBe(true);
+    expect(almacen.esCalentamiento(ejercicio, 1)).toBe(false);
+    expect(almacen.esCalentamiento(ejercicio, 2)).toBe(false);
+  });
+
+  it("el calentamiento NO cuenta como volumen", () => {
+    expect(almacen.volumenDeDia(datos, W, "MARTES", rutina)).toEqual({ kg: 60 * 10 + 62.5 * 10, estimado: true });
+    // Sin marcarlo como calentamiento, los 20 kg sí entrarían:
+    const sinCal = { MARTES: { ...rutina.MARTES, ejercicios: [{ ...ejercicio, calentamiento: 0 }] } };
+    expect(almacen.volumenDeDia(datos, W, "MARTES", sinCal).kg).toBe(20 * 10 + 60 * 10 + 62.5 * 10);
+  });
+
+  it("el 1RM se estima solo con las series de trabajo", () => {
+    expect(almacen.estimacion1RM(datos, W, EJ, 3, 10, 1)).toBeCloseTo(62.5 * (1 + 10 / 30));
+    // Si el calentamiento contara, con una serie muy pesada de calentamiento cambiaría.
+    const raro = { ...datos, [claveRegistro(W, EJ, 0, "peso")]: "999" };
+    expect(almacen.estimacion1RM(raro, W, EJ, 3, 10, 1)).toBeCloseTo(62.5 * (1 + 10 / 30));
+    expect(almacen.estimacion1RM(raro, W, EJ, 3, 10, 0)).toBeCloseTo(999 * (1 + 10 / 30));
+  });
+
+  it("NO afecta a récords ni sparklines: el máximo lo pone la serie de trabajo", () => {
+    expect(almacen.indiceMaxPesos(datos)[W][EJ]).toBe(62.5);
+  });
+
+  it("el progreso del día sigue contando las series de calentamiento (hay que hacerlas)", () => {
+    expect(almacen.progresoDeDia(datos, W, "MARTES", rutina)).toEqual({ total: 3, hechas: 3, pct: 100 });
+  });
+
+  it("valores inválidos o excesivos se tratan como 0 o se recortan", () => {
+    expect(almacen.seriesCalentamiento({ series: 3 })).toBe(0);
+    expect(almacen.seriesCalentamiento({ series: 3, calentamiento: 0 })).toBe(0);
+    expect(almacen.seriesCalentamiento({ series: 3, calentamiento: -2 })).toBe(0);
+    expect(almacen.seriesCalentamiento({ series: 3, calentamiento: "abc" })).toBe(0);
+    expect(almacen.seriesCalentamiento({ series: 3, calentamiento: 99 })).toBe(3); // recortado
+  });
+
+  it("un ejercicio sin la propiedad se comporta exactamente como antes", () => {
+    const sin = { MARTES: { label: "L", color: "#f00", ejercicios: [{ id: EJ, nombre: "X", series: 3, reps: 10 }] } };
+    expect(almacen.volumenDeDia(datos, W, "MARTES", sin).kg).toBe(20 * 10 + 60 * 10 + 62.5 * 10);
+  });
+});

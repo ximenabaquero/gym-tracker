@@ -1,6 +1,7 @@
 import { useState, lazy, Suspense } from "react";
 import { useGym } from "../../context/GymContext.jsx";
 import { textoColor } from "../../utils/color.js";
+import { seriesCalentamiento } from "../../utils/almacen.js";
 import SerieRow from "./SerieRow.jsx";
 
 // Solo se descarga al abrir el detalle de un ejercicio del catálogo.
@@ -14,7 +15,10 @@ export default function EjercicioCard({ ej, index }) {
 
   const seriesHechas = Array.from({ length: ej.series }).filter((_, s) => serieHecha(ej.id, s)).length;
   const ejCompleto = seriesHechas === ej.series;
-  const rm1 = calcular1RM(ej.id, ej.series, ej.reps);
+  // El 1RM se estima solo con las series de trabajo: aproximarlo con un calentamiento
+  // ligero no dice nada.
+  const cal = seriesCalentamiento(ej);
+  const rm1 = calcular1RM(ej.id, ej.series, ej.reps, cal);
   const pr = recordDeSemana(ej.id); // null, o { peso, anterior }
 
   return (
@@ -45,7 +49,7 @@ export default function EjercicioCard({ ej, index }) {
           </p>
           <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 4, flexWrap: "wrap" }}>
             <p style={{ fontSize: 13, color: "var(--text-3)" }}>
-              {ej.series} × {ej.reps} reps
+              {ej.series - cal} × {ej.reps} reps{cal > 0 ? " + " + cal + " cal." : ""}
             </p>
             {rm1 !== null && (
               <p style={{ fontSize: 12, color: cTxt, fontFamily: "'Space Mono', monospace" }}>

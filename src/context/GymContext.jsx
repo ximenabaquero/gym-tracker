@@ -289,7 +289,10 @@ export function GymProvider({ children }) {
   const volumenDia = useCallback((dia) => almacen.volumenDeDia(registros, semana, dia, rutina), [registros, semana, rutina]);
   // Minutos que duró la sesión, o null si no se puede saber de verdad.
   const duracionDia = useCallback((dia) => almacen.duracionDeDia(registros, semana, dia), [registros, semana]);
-  const calcular1RM = useCallback((ejId, totalSeries, reps) => almacen.estimacion1RM(registros, semana, ejId, totalSeries, reps), [registros, semana]);
+  const calcular1RM = useCallback(
+    (ejId, totalSeries, reps, desde) => almacen.estimacion1RM(registros, semana, ejId, totalSeries, reps, desde),
+    [registros, semana]
+  );
   // Recorre hasta 104 semanas: sin memo se recalculaba en CADA render del provider
   // (cada tecla en un peso o una nota, cada tick del timer).
   const streak = useMemo(() => almacen.rachaSemanal(registros, rutina), [registros, rutina]);

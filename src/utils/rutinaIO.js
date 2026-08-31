@@ -19,6 +19,7 @@ const HEADER_ALIASES = {
   ejercicio: "ejercicio", exercise: "ejercicio", nombre: "ejercicio", name: "ejercicio", movimiento: "ejercicio",
   series: "series", sets: "series", serie: "series",
   reps: "reps", repeticiones: "reps", repes: "reps", rep: "reps", repetitions: "reps",
+  calentamiento: "calentamiento", cal: "calentamiento", warmup: "calentamiento",
   etiqueta: "etiqueta", label: "etiqueta", grupo: "etiqueta", nombredia: "etiqueta",
   color: "color", colour: "color",
 };
@@ -109,8 +110,11 @@ function filasARutina(filas) {
 
     const series = clampInt(pick(fila, "series"), 3, 1, 10);
     const reps = clampInt(pick(fila, "reps"), 12, 1, 100);
+    const cal = clampInt(pick(fila, "calentamiento"), 0, 0, Math.max(0, series - 1));
     const dc = rutina[canonDia];
-    dc.ejercicios.push({ id: nuevoId(), nombre, series, reps });
+    const ej = { id: nuevoId(), nombre, series, reps };
+    if (cal > 0) ej.calentamiento = cal; // solo si aporta algo, para no ensuciar la rutina
+    dc.ejercicios.push(ej);
     total++;
 
     const etiqueta = pick(fila, "etiqueta");
@@ -169,12 +173,12 @@ export function descargar(texto, filename, mime = "text/csv;charset=utf-8") {
 }
 
 export function exportarRutinaCSV(rutina) {
-  const encabezado = ["dia", "etiqueta", "color", "ejercicio", "series", "reps"];
+  const encabezado = ["dia", "etiqueta", "color", "ejercicio", "series", "reps", "calentamiento"];
   const lineas = [encabezado.join(",")];
   DIAS.forEach((d) => {
     const info = rutina[d];
     (info?.ejercicios || []).forEach((e) => {
-      lineas.push([d, info.label, info.color, e.nombre, e.series, e.reps].map(csvCell).join(","));
+      lineas.push([d, info.label, info.color, e.nombre, e.series, e.reps, e.calentamiento || 0].map(csvCell).join(","));
     });
   });
   descargar(lineas.join("\r\n"), "rutina.csv");

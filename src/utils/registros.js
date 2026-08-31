@@ -1,6 +1,10 @@
 // Lógica pura sobre el objeto `registros` (persistido en localStorage).
 // Claves v2 (esquema `gym_schema_version` = 2, ver utils/migraciones.js):
-//   `${semana}_${ejId}_${serie}_${tipo}`  (tipo: "check" | "peso") — por ID inmutable
+//   `${semana}_${ejId}_${serie}_${tipo}`  (tipo: "check" | "peso" | "reps") — por ID inmutable
+//
+// `reps` guarda las repeticiones REALES de esa serie, y solo existe si difieren de las
+// que marca la rutina: su AUSENCIA significa "hice las que tocaban". Por eso un año de
+// historial sin esta clave sigue siendo válido, y el volumen de entonces es ESTIMADO.
 //   `${semana}_${dia}_nota`               (las notas son por día)
 // El id del ejercicio es estable: renombrar o mover de día no toca los registros.
 
@@ -13,12 +17,6 @@ export function claveRegistro(semana, ejId, serie, tipo = "check") {
 
 export function claveNota(semana, dia) {
   return `${semana}_${dia}_nota`;
-}
-
-// Formatea un número de peso quitando ceros/decimales innecesarios (22.5 -> "22.5", 20.0 -> "20")
-export function fmtPeso(n) {
-  const v = Math.round(n * 100) / 100;
-  return String(v);
 }
 
 // Índice de pesos máximos: UNA sola pasada sobre `registros` que devuelve
@@ -53,6 +51,22 @@ export function maxPesoDe(indice, weekKey, ejId) {
   return v === undefined ? null : v;
 }
 
+// Repeticiones REALES anotadas en una serie, o null si no se anotaron.
+export function repsAnotadas(registros, semana, ejId, serie) {
+  const v = registros[claveRegistro(semana, ejId, serie, "reps")];
+  if (v === undefined || v === null || v === "") return null;
+  const n = parseInt(v, 10);
+  return Number.isFinite(n) && n > 0 ? n : null;
+}
+
+// Repeticiones que CUENTAN para esta serie, y de dónde salen. Sin anotar se usan las
+// de la rutina, y eso es lo que marca una métrica como estimada.
+export function repsEfectivas(registros, semana, ejId, serie, objetivo) {
+  const anotadas = repsAnotadas(registros, semana, ejId, serie);
+  if (anotadas !== null) return { reps: anotadas, fuente: "manual" };
+  return { reps: objetivo ?? null, fuente: "target" };
+}
+
 export function progresoDia(registros, semana, dia, rutina) {
   const ejs = rutina[dia]?.ejercicios || [];
   if (!ejs.length) return null;
@@ -71,31 +85,40 @@ export function diaCompletado(registros, semana, dia, rutina) {
   return p && p.hechas === p.total;
 }
 
-// 1RM estimado (Epley): peso × (1 + reps/30)
-export function calcular1RM(registros, semana, ejId, totalSeries, reps) {
+// 1RM estimado (Epley): peso × (1 + reps/30). Cada serie usa SUS repeticiones:
+// levantar 60×5 y 60×12 no es lo mismo aunque el peso coincida.
+export function calcular1RM(registros, semana, ejId, totalSeries, objetivo) {
   let max1rm = null;
   for (let s = 0; s < totalSeries; s++) {
     const peso = parseFloat(registros[claveRegistro(semana, ejId, s, "peso")]);
-    if (!isNaN(peso) && peso > 0) {
-      const rm = peso * (1 + reps / 30);
-      if (max1rm === null || rm > max1rm) max1rm = rm;
-    }
+    if (isNaN(peso) || peso <= 0) continue;
+    const { reps } = repsEfectivas(registros, semana, ejId, s, objetivo);
+    if (reps == null) continue;
+    const rm = peso * (1 + reps / 30);
+    if (max1rm === null || rm > max1rm) max1rm = rm;
   }
   return max1rm;
 }
 
+// Volumen del día: `{ kg, estimado }`, o null si no hay nada que sumar.
+// `estimado` es true si ALGUNA serie tuvo que usar las reps de la rutina en vez de
+// unas anotadas — es lo que decide si la app enseña "≈" o el número exacto.
 export function volumenDia(registros, semana, dia, rutina) {
   const ejs = rutina[dia]?.ejercicios || [];
-  let vol = 0;
+  let kg = 0;
+  let estimado = false;
   ejs.forEach((e) => {
     for (let s = 0; s < e.series; s++) {
-      if (registros[claveRegistro(semana, e.id, s, "check")]) {
-        const p = parseFloat(registros[claveRegistro(semana, e.id, s, "peso")]);
-        if (!isNaN(p) && p > 0) vol += p * e.reps;
-      }
+      if (!registros[claveRegistro(semana, e.id, s, "check")]) continue;
+      const p = parseFloat(registros[claveRegistro(semana, e.id, s, "peso")]);
+      if (isNaN(p) || p <= 0) continue;
+      const { reps, fuente } = repsEfectivas(registros, semana, e.id, s, e.reps);
+      if (reps == null) continue;
+      kg += p * reps;
+      if (fuente === "target") estimado = true;
     }
   });
-  return vol > 0 ? vol : null;
+  return kg > 0 ? { kg, estimado } : null;
 }
 
 export function calcularStreak(registros, rutina, semanaActual = getCurrentWeekKey()) {

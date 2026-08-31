@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useMemo, useRef, useState, useEffect } from "react";
 import { RUTINA_DEFAULT, DIAS } from "../constants/rutina.js";
 import { getHoy, getCurrentWeekKey, addDiasKey } from "../utils/fecha.js";
-import { fmtPeso } from "../utils/registros.js";
+import { fmtPeso } from "../utils/formato.js";
 // Todas las lecturas y escrituras de entrenamiento pasan por el almacén: el contexto
 // ya no construye ni conoce ninguna clave de localStorage.
 import * as almacen from "../utils/almacen.js";
@@ -206,6 +206,17 @@ export function GymProvider({ children }) {
     [registros, semana]
   );
 
+  // Repeticiones REALES de una serie: null cuando no se anotaron, que significa
+  // "las que marcaba la rutina" (y es lo que hace que el volumen salga estimado).
+  const getReps = useCallback(
+    (ejId, serie) => almacen.repsDeSerie(registros, semana, ejId, serie),
+    [registros, semana]
+  );
+
+  const setReps = useCallback((ejId, serie, val) => {
+    setRegistros((prev) => almacen.conReps(prev, semana, ejId, serie, val));
+  }, [semana, setRegistros]);
+
   // Tocar el círculo N significa "he hecho hasta N", y volver a tocarlo "no he hecho nada
   // desde N". Los efectos (descanso, vibración, scroll) van FUERA del updater: React
   // puede invocarlo dos veces y arrancaría el timer por duplicado.
@@ -377,6 +388,7 @@ export function GymProvider({ children }) {
     hoyBtnRef, ejercicioRefs, finRef,
     // pesos / series / notas
     getPeso, getPesoAnterior, setPeso, ajustarPeso, propagarPeso,
+    getReps, setReps,
     serieHecha, toggleSerie, completarTodoEjercicio, getNota, setNota, limpiarSemana,
     // derivados
     progresoDia, diaCompletado, volumenDia, calcular1RM, streak,
@@ -394,6 +406,7 @@ export function GymProvider({ children }) {
     onboarded, setOnboarded, nombre, setNombre, iniciarConRutina,
     hayDescanso, timerDuracion, iniciarTimer,
     getPeso, getPesoAnterior, setPeso, ajustarPeso, propagarPeso,
+    getReps, setReps,
     serieHecha, toggleSerie, completarTodoEjercicio, getNota, setNota, limpiarSemana,
     progresoDia, diaCompletado, volumenDia, calcular1RM, streak,
     indiceMaxPesos, records, recordDeSemana, datosSesiones,

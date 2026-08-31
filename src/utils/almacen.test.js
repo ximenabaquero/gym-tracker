@@ -139,7 +139,7 @@ describe("derivados: la capa es el único punto de importación", () => {
     const d = almacen.conEjercicioCompleto(datosBase(), W, EJ, 2);
     expect(almacen.progresoDeDia(d, W, "MARTES", rutina)).toEqual({ total: 2, hechas: 2, pct: 100 });
     expect(almacen.diaCompletado(d, W, "MARTES", rutina)).toBe(true);
-    expect(almacen.volumenDeDia(d, W, "MARTES", rutina)).toBe(60 * 10 + 62.5 * 10);
+    expect(almacen.volumenDeDia(d, W, "MARTES", rutina)).toEqual({ kg: 60 * 10 + 62.5 * 10, estimado: true });
     expect(almacen.estimacion1RM(d, W, EJ, 2, 10)).toBeCloseTo(62.5 * (1 + 10 / 30));
     expect(almacen.indiceMaxPesos(d)[W][EJ]).toBe(62.5);
     expect(almacen.progresionDeEjercicio(d, EJ).record.peso).toBe(62.5);
@@ -148,5 +148,78 @@ describe("derivados: la capa es el único punto de importación", () => {
   it("rachaSemanal acepta la semana de referencia y usa la actual si no se pasa", () => {
     expect(typeof almacen.rachaSemanal({}, rutina, W)).toBe("number");
     expect(typeof almacen.rachaSemanal({}, rutina)).toBe("number");
+  });
+});
+
+describe("repeticiones reales", () => {
+  const rutina = {
+    MARTES: { label: "Lower", color: "#f00", ejercicios: [{ id: EJ, nombre: "Hip Thrust", series: 2, reps: 10 }] },
+  };
+  // Dos series hechas a 60 y 62.5 kg.
+  const hechas = () => almacen.conEjercicioCompleto(datosBase(), W, EJ, 2);
+
+  it("sin anotar nada, cuentan las reps de la rutina y la métrica queda ESTIMADA", () => {
+    const d = hechas();
+    expect(almacen.repsDeSerie(d, W, EJ, 0)).toBe(null);
+    expect(almacen.repsEfectivas(d, W, EJ, 0, 10)).toEqual({ reps: 10, fuente: "target" });
+    expect(almacen.volumenDeDia(d, W, "MARTES", rutina).estimado).toBe(true);
+  });
+
+  it("anotar reps en TODAS las series hace que el volumen sea exacto", () => {
+    let d = hechas();
+    d = almacen.conReps(d, W, EJ, 0, 8);
+    d = almacen.conReps(d, W, EJ, 1, 6);
+    expect(almacen.repsDeSerie(d, W, EJ, 0)).toBe(8);
+    expect(almacen.repsEfectivas(d, W, EJ, 0, 10)).toEqual({ reps: 8, fuente: "manual" });
+    expect(almacen.volumenDeDia(d, W, "MARTES", rutina)).toEqual({ kg: 60 * 8 + 62.5 * 6, estimado: false });
+  });
+
+  it("basta UNA serie sin anotar para que el total siga siendo estimado", () => {
+    const d = almacen.conReps(hechas(), W, EJ, 0, 8);
+    const vol = almacen.volumenDeDia(d, W, "MARTES", rutina);
+    expect(vol).toEqual({ kg: 60 * 8 + 62.5 * 10, estimado: true });
+  });
+
+  it("vaciar las reps vuelve a significar \"hice las que tocaban\"", () => {
+    let d = almacen.conReps(hechas(), W, EJ, 0, 8);
+    expect(almacen.repsDeSerie(d, W, EJ, 0)).toBe(8);
+    d = almacen.conReps(d, W, EJ, 0, "");
+    expect(almacen.repsDeSerie(d, W, EJ, 0)).toBe(null);
+    expect(claveRegistro(W, EJ, 0, "reps") in d).toBe(false); // no deja basura
+  });
+
+  it("ignora valores que no son un número de repeticiones", () => {
+    let d = hechas();
+    for (const malo of ["", "abc", "0", "-3", null, undefined]) {
+      d = almacen.conReps(d, W, EJ, 0, malo);
+      expect(almacen.repsDeSerie(d, W, EJ, 0)).toBe(null);
+    }
+  });
+
+  it("anotar reps NO toca el peso ni la marca de completada", () => {
+    const d = almacen.conReps(hechas(), W, EJ, 0, 8);
+    expect(almacen.pesoDeSerie(d, W, EJ, 0)).toBe("60");
+    expect(almacen.serieCompletada(d, W, EJ, 0)).toBe(true);
+  });
+
+  it("una serie sin marcar no suma volumen aunque tenga reps y peso", () => {
+    const d = almacen.conReps(datosBase(), W, EJ, 1, 8); // la serie 1 no está marcada
+    const vol = almacen.volumenDeDia(d, W, "MARTES", rutina);
+    expect(vol).toEqual({ kg: 60 * 10, estimado: true }); // solo la serie 0, con su objetivo
+  });
+
+  it("el 1RM usa las reps de CADA serie: 60x5 y 60x12 no dan lo mismo", () => {
+    let d = hechas();
+    d = almacen.conPeso(d, W, EJ, 0, "60");
+    d = almacen.conPeso(d, W, EJ, 1, "60");
+    d = almacen.conReps(d, W, EJ, 0, 5);
+    d = almacen.conReps(d, W, EJ, 1, 12);
+    // gana la serie de 12 reps, que estima un 1RM mayor
+    expect(almacen.estimacion1RM(d, W, EJ, 2, 10)).toBeCloseTo(60 * (1 + 12 / 30));
+  });
+
+  it("sin reps anotadas el 1RM se comporta como antes (usa el objetivo)", () => {
+    const d = hechas();
+    expect(almacen.estimacion1RM(d, W, EJ, 2, 10)).toBeCloseTo(62.5 * (1 + 10 / 30));
   });
 });

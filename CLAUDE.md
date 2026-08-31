@@ -35,6 +35,9 @@ La app estaba en un solo archivo y se componentizó. Dónde vive cada cosa:
   `setState`: React puede invocarlos dos veces y el timer arrancaría por duplicado.
 - **`constants/`** — `rutina.js` (RUTINA_DEFAULT, DIAS, COLORES_PRESET) y `layout.js` (TABBAR_H).
 - **`utils/`** — lógica **pura** y testeable, sin React:
+  - `formato.js` — `fmtPeso` y `fmtVolumen`. El **"≈" del volumen no es decorativo**:
+    aparece solo cuando alguna serie tuvo que usar las reps de la rutina en vez de unas
+    anotadas. No lo pongas a mano en la UI; sale de aquí.
   - `almacen.js` — **la única capa que sabe cómo está guardado el entrenamiento.** Habla en
     términos del dominio (`pesoDeSerie`, `conNota`, `sinSemana`…), nunca de claves. Ni el
     contexto ni los componentes construyen una clave: si necesitas leer o escribir
@@ -103,6 +106,9 @@ Esquema **versionado** (`gym_schema_version`); las migraciones corren en cadena 
 - `gym_registros` — mapa plano, **por id inmutable** (fuente de verdad del entrenamiento):
   - `${semana}_${ejId}_${serie}_check` → `true`
   - `${semana}_${ejId}_${serie}_peso`  → string (kg)
+  - `${semana}_${ejId}_${serie}_reps`  → string (repeticiones REALES). Solo existe si
+    difieren de las de la rutina: su **ausencia significa "hice las que tocaban"**. Por eso
+    el historial anterior sigue siendo válido y su volumen es **estimado**.
   - `${semana}_${dia}_nota` → string  (las notas siguen siendo por día)
   - `semana` es la clave del lunes en ISO (`YYYY-MM-DD`), calendario **local**.
 - `gym_data_v3` — **modelo de sesiones** `{ sesiones, series }` (`utils/sesiones.js`). En la Fase 1

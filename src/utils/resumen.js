@@ -2,6 +2,7 @@
 
 import { DIAS } from "../constants/rutina.js";
 import * as almacen from "./almacen.js";
+import { fmtVolumen, sumarVolumenes } from "./formato.js";
 import { recordsDeLaSemana } from "./records.js";
 
 // Nombre de cada ejercicio por id, para poder nombrar los récords.
@@ -23,10 +24,7 @@ export function generarTextoResumen(registros, rutina, semana, nombre = "XIME") 
     return `${icono} ${nombre.toUpperCase()} – ${label} (${pct}%)`;
   });
 
-  const volSemana = DIAS.reduce((acc, dia) => {
-    const v = almacen.volumenDeDia(registros, semana, dia, rutina);
-    return acc + (v || 0);
-  }, 0);
+  const volSemana = sumarVolumenes(DIAS.map((dia) => almacen.volumenDeDia(registros, semana, dia, rutina)));
   const streak = almacen.rachaSemanal(registros, rutina);
 
   // Récords batidos esta semana: lo mejor que se puede contar de un entrenamiento.
@@ -43,7 +41,7 @@ export function generarTextoResumen(registros, rutina, semana, nombre = "XIME") 
       .join("\n");
   }
   if (streak > 0) texto += `\n\n🔥 ${streak} ${streak === 1 ? "semana" : "semanas"} consecutivas`;
-  if (volSemana > 0) texto += `\n💪 Total: ${volSemana.toLocaleString("es")} kg movidos esta semana`;
+  if (volSemana) texto += `\n💪 Total: ${fmtVolumen(volSemana)} movidos esta semana`;
   return texto;
 }
 

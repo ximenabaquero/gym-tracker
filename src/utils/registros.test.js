@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { claveRegistro, claveNota, fmtPeso, indexarMaxPesos, maxPesoDe, progresoDia, diaCompletado, calcular1RM, volumenDia, calcularStreak } from "./registros.js";
+import { claveRegistro, claveNota, indexarMaxPesos, maxPesoDe, progresoDia, diaCompletado, calcular1RM, volumenDia, calcularStreak, repsAnotadas, repsEfectivas } from "./registros.js";
+import { fmtPeso } from "./formato.js";
 
 const W = "2026-07-13";
 const rutina = {
@@ -106,7 +107,7 @@ describe("cálculos", () => {
     expect(calcular1RM(registros, W, "ej_b", 2, 10)).toBe(null);
   });
   it("volumenDia suma solo series con check y peso", () => {
-    expect(volumenDia(registros, W, "MARTES", rutina)).toBe(50 * 10 + 55 * 10);
+    expect(volumenDia(registros, W, "MARTES", rutina)).toEqual({ kg: 50 * 10 + 55 * 10, estimado: true });
   });
   it("diaCompletado exige todas las series", () => {
     expect(diaCompletado(registros, W, "MARTES", rutina)).toBe(false);
@@ -141,5 +142,28 @@ describe("calcularStreak", () => {
     completarSemana(registros, "2026-07-13");
     completarSemana(registros, "2026-06-29"); // hueco el 06-jul
     expect(calcularStreak(registros, r3, "2026-07-13")).toBe(1);
+  });
+});
+
+describe("repsAnotadas / repsEfectivas", () => {
+  it("null cuando no hay clave: significa \"hice las de la rutina\"", () => {
+    expect(repsAnotadas({}, W, "ej_a", 0)).toBe(null);
+    expect(repsEfectivas({}, W, "ej_a", 0, 12)).toEqual({ reps: 12, fuente: "target" });
+  });
+
+  it("devuelve las anotadas cuando existen", () => {
+    const r = { [claveRegistro(W, "ej_a", 0, "reps")]: "8" };
+    expect(repsAnotadas(r, W, "ej_a", 0)).toBe(8);
+    expect(repsEfectivas(r, W, "ej_a", 0, 12)).toEqual({ reps: 8, fuente: "manual" });
+  });
+
+  it("descarta valores que no son un número de repeticiones", () => {
+    for (const v of ["", "abc", "0", "-2", null]) {
+      expect(repsAnotadas({ [claveRegistro(W, "ej_a", 0, "reps")]: v }, W, "ej_a", 0)).toBe(null);
+    }
+  });
+
+  it("sin objetivo en la rutina, las efectivas son null (no se inventa nada)", () => {
+    expect(repsEfectivas({}, W, "ej_a", 0, undefined)).toEqual({ reps: null, fuente: "target" });
   });
 });

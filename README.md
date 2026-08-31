@@ -29,6 +29,8 @@ y es idempotente (el gate de versión corta si ya está al día).
 - `gym_registros` — **historial plano** (fuente de verdad del entrenamiento):
   - `${semana}_${ejId}_${serie}_check` → `true`
   - `${semana}_${ejId}_${serie}_peso` → string (kg)
+  - `${semana}_${ejId}_${serie}_reps` → string (repeticiones reales; **ausente = las de la
+    rutina**, que es lo que hace que el volumen de antes sea estimado)
   - `${semana}_${dia}_nota` → string
   - `semana` = lunes ISO (`YYYY-MM-DD`), calendario **local**. Usa `claveRegistro`/`claveNota` de
     [`src/utils/registros.js`](src/utils/registros.js) para no romper el formato.

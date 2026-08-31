@@ -77,8 +77,20 @@ describe("generarTextoResumen", () => {
     expect(t).toContain("Hip Thrust — 65 kg");
   });
 
-  it("incluye el volumen movido", () => {
+  it("incluye el volumen movido, marcado como estimado si faltan reps reales", () => {
     const t = generarTextoResumen(registros, rutina, W2, "XIME");
+    expect(t).toContain("≈");
     expect(t).toContain("kg movidos esta semana");
+  });
+
+  it("sin \"≈\" cuando TODAS las series llevan reps anotadas", () => {
+    const conReps = { ...registros };
+    for (const k of Object.keys(registros)) {
+      const m = /^(.+)_(\d+)_check$/.exec(k);
+      if (m) conReps[`${m[1]}_${m[2]}_reps`] = "8";
+    }
+    const t = generarTextoResumen(conReps, rutina, W2, "XIME");
+    expect(t).toContain("kg movidos esta semana");
+    expect(t).not.toContain("≈");
   });
 });

@@ -1,5 +1,6 @@
 import { useGym } from "../../context/GymContext.jsx";
 import { DIAS } from "../../constants/rutina.js";
+import { fmtVolumen, sumarVolumenes } from "../../utils/formato.js";
 
 export default function ResumenSemanal() {
   const {
@@ -8,7 +9,7 @@ export default function ResumenSemanal() {
     volumenDia,
   } = useGym();
 
-  const volSemana = DIAS.reduce((acc, d) => acc + (volumenDia(d) || 0), 0);
+  const volSemana = sumarVolumenes(DIAS.map((d) => volumenDia(d)));
 
   return (
     <div ref={finRef} style={{ marginTop: 24, background: "var(--surface)", borderRadius: 18, padding: 20, border: "1px solid var(--border)", boxShadow: "var(--shadow-sm)" }}>
@@ -59,11 +60,16 @@ export default function ResumenSemanal() {
       </div>
 
       {/* Volumen semanal + regla de la racha */}
-      {(volSemana > 0 || streak > 0) && (
+      {(volSemana || streak > 0) && (
         <div style={{ marginTop: 14, textAlign: "center" }}>
-          {volSemana > 0 && (
-            <p style={{ fontSize: 12, color: "var(--text-3)", fontFamily: "'Space Mono', monospace" }}>
-              ≈ {volSemana.toLocaleString("es")} kg movidos esta semana
+          {volSemana && (
+            <p
+              style={{ fontSize: 12, color: "var(--text-3)", fontFamily: "'Space Mono', monospace" }}
+              title={volSemana.estimado
+                ? "Estimado: alguna serie usa las repeticiones de la rutina porque no anotaste las reales"
+                : "Calculado con las repeticiones que anotaste"}
+            >
+              {fmtVolumen(volSemana)} movidos esta semana
             </p>
           )}
           <p style={{ fontSize: 11, color: "var(--text-faint)", marginTop: 6, lineHeight: 1.5 }}>

@@ -25,6 +25,8 @@ import {
   calcularStreak as _calcularStreak,
   indexarMaxPesos as _indexarMaxPesos,
   maxPesoDe as _maxPesoDe,
+  repsAnotadas as _repsAnotadas,
+  repsEfectivas as _repsEfectivas,
 } from "./registros.js";
 import { progresionEjercicio as _progresionEjercicio } from "./progresion.js";
 
@@ -53,6 +55,13 @@ export function completasHasta(datos, semana, ejId, serie) {
   }
   return true;
 }
+
+// Repeticiones REALES anotadas, o null si se hicieron las de la rutina.
+export const repsDeSerie = (datos, semana, ejId, serie) => _repsAnotadas(datos, semana, ejId, serie);
+
+// Las que cuentan, con su procedencia: { reps, fuente: "manual" | "target" }.
+export const repsEfectivas = (datos, semana, ejId, serie, objetivo) =>
+  _repsEfectivas(datos, semana, ejId, serie, objetivo);
 
 export function notaDeDia(datos, semana, dia) {
   return datos[claveNota(semana, dia)] || "";
@@ -101,6 +110,16 @@ export function conEjercicioCompleto(datos, semana, ejId, totalSeries) {
 export function sinEjercicio(datos, semana, ejId, totalSeries) {
   const next = { ...datos };
   for (let s = 0; s < totalSeries; s++) delete next[claveRegistro(semana, ejId, s, "check")];
+  return next;
+}
+
+// Anota las repeticiones de una serie. Vaciarlo BORRA la clave, que vuelve a
+// significar "hice las que marcaba la rutina".
+export function conReps(datos, semana, ejId, serie, valor) {
+  const next = { ...datos };
+  const k = claveRegistro(semana, ejId, serie, "reps");
+  const n = parseInt(valor, 10);
+  if (Number.isFinite(n) && n > 0) next[k] = String(n); else delete next[k];
   return next;
 }
 

@@ -81,6 +81,19 @@ body { background: var(--bg); }
 .peso-input:focus { border-color: var(--text-3); }
 .peso-input::placeholder { color: var(--text-faint); font-family: 'DM Sans', sans-serif; }
 
+/* Repeticiones reales. Vacío = las de la rutina (el placeholder las enseña); con
+   valor anotado se resalta, porque es la excepción y conviene que se vea. */
+.reps-input {
+  width: 44px; border: 1px solid var(--border-hi); border-radius: 10px;
+  padding: 10px 4px; font-size: 15px; background: var(--surface-hi);
+  color: var(--text-1); text-align: center; outline: none; min-height: 44px;
+  font-family: 'Space Mono', monospace; flex-shrink: 0;
+}
+.reps-input:focus { border-color: var(--text-3); }
+.reps-input::placeholder { color: var(--text-faint); }
+.reps-input.anotada { color: var(--pr-text); border-color: var(--pr-border); background: var(--pr-bg); }
+.reps-x { color: var(--text-faint); font-size: 13px; flex-shrink: 0; }
+
 .pw-step {
   width: 40px; min-height: 44px; border-radius: 10px;
   background: var(--surface-hi); border: 1px solid var(--border-hi);

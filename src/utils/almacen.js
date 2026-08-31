@@ -27,6 +27,7 @@ import {
   maxPesoDe as _maxPesoDe,
   repsAnotadas as _repsAnotadas,
   repsEfectivas as _repsEfectivas,
+  rirAnotado as _rirAnotado,
 } from "./registros.js";
 import { progresionEjercicio as _progresionEjercicio } from "./progresion.js";
 
@@ -62,6 +63,9 @@ export const repsDeSerie = (datos, semana, ejId, serie) => _repsAnotadas(datos, 
 // Las que cuentan, con su procedencia: { reps, fuente: "manual" | "target" }.
 export const repsEfectivas = (datos, semana, ejId, serie, objetivo) =>
   _repsEfectivas(datos, semana, ejId, serie, objetivo);
+
+// RIR anotado en una serie (0-10), o null. El 0 cuenta: es "hasta el fallo".
+export const rirDeSerie = (datos, semana, ejId, serie) => _rirAnotado(datos, semana, ejId, serie);
 
 export function notaDeDia(datos, semana, dia) {
   return datos[claveNota(semana, dia)] || "";
@@ -120,6 +124,15 @@ export function conReps(datos, semana, ejId, serie, valor) {
   const k = claveRegistro(semana, ejId, serie, "reps");
   const n = parseInt(valor, 10);
   if (Number.isFinite(n) && n > 0) next[k] = String(n); else delete next[k];
+  return next;
+}
+
+// Anota el RIR de una serie. Vaciarlo borra la clave. El 0 SÍ se guarda.
+export function conRir(datos, semana, ejId, serie, valor) {
+  const next = { ...datos };
+  const k = claveRegistro(semana, ejId, serie, "rir");
+  const n = parseInt(valor, 10);
+  if (Number.isFinite(n) && n >= 0 && n <= 10) next[k] = String(n); else delete next[k];
   return next;
 }
 

@@ -6,6 +6,7 @@ import { textoColor } from "../../utils/color.js";
 export default function SerieRow({ ej, totalSeries, serie, ejIdx, color }) {
   const {
     serieHecha, getPeso, getPesoAnterior, getReps, setReps,
+    getRir, setRir, rirActivo,
     toggleSerie, ajustarPeso, setPeso, propagarPeso, tema,
   } = useGym();
 
@@ -26,6 +27,14 @@ export default function SerieRow({ ej, totalSeries, serie, ejIdx, color }) {
   const campoReps = useCampoDiferido(
     reps === null ? "" : String(reps),
     useCallback((v) => setReps(ej.id, serie, v), [setReps, ej.id, serie])
+  );
+
+  // RIR: va en la fila de ayuda, no en la principal — esa ya ocupa los 300 px
+  // disponibles en un móvil de 390 y no cabe un control más.
+  const rir = getRir(ej.id, serie);
+  const campoRir = useCampoDiferido(
+    rir === null ? "" : String(rir),
+    useCallback((v) => setRir(ej.id, serie, v), [setRir, ej.id, serie])
   );
 
   const mostrarTodas = peso && serie === 0 && totalSeries > 1;
@@ -72,8 +81,23 @@ export default function SerieRow({ ej, totalSeries, serie, ejIdx, color }) {
       </div>
 
       {/* Fila de ayuda — alineada bajo el peso, solo cuando aplica */}
-      {(mostrarTodas || mostrarPrev) && (
-        <div style={{ display: "flex", gap: 8, paddingLeft: 54 }}>
+      {(mostrarTodas || mostrarPrev || rirActivo) && (
+        <div style={{ display: "flex", gap: 8, paddingLeft: 54, alignItems: "center" }}>
+          {rirActivo && (
+            <span className="rir-campo">
+              <span className="rir-etiqueta">RIR</span>
+              <input
+                className={"rir-input" + (rir !== null ? " anotado" : "")}
+                type="text" inputMode="numeric" placeholder="–"
+                value={campoRir.valor}
+                onChange={(e) => campoRir.alEscribir(e.target.value.replace(/\D/g, "").slice(0, 2))}
+                onBlur={campoRir.alSalir}
+                onFocus={(e) => e.target.select()}
+                aria-label={`Repeticiones en reserva de la serie ${serie + 1}`}
+                title="Repeticiones en reserva: cuántas más podrías haber hecho (0 = al fallo)"
+              />
+            </span>
+          )}
           {mostrarTodas && (
             <button
               className="chip-btn"

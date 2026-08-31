@@ -82,6 +82,7 @@ export function materializarSesiones({ rutina, registros, previo } = {}) {
   const checks = new Set();          // `${weekKey}|${ejId}|${serie}`
   const pesos = new Map();           // celda -> number|null
   const reps = new Map();            // celda -> number (solo si se anotaron)
+  const rires = new Map();           // celda -> number 0-10 (solo si se anotó)
   const celdas = new Set();          // union de celdas con datos
   const notas = new Map();           // `${weekKey}|${dia}` -> valor
   const clavesNoReconocidas = [];
@@ -100,7 +101,7 @@ export function materializarSesiones({ rutina, registros, previo } = {}) {
     // Check/peso: `${weekKey}_${ejId...}_${serie}_${tipo}` (ejId contiene un `_`).
     const tipo = parts[parts.length - 1];
     const serie = parts[parts.length - 2];
-    if (parts.length < 4 || (tipo !== "check" && tipo !== "peso" && tipo !== "reps") || !/^\d+$/.test(serie)) {
+    if (parts.length < 4 || (tipo !== "check" && tipo !== "peso" && tipo !== "reps" && tipo !== "rir") || !/^\d+$/.test(serie)) {
       clavesNoReconocidas.push({ clave: key, valor: val });
       continue;
     }
@@ -111,6 +112,9 @@ export function materializarSesiones({ rutina, registros, previo } = {}) {
     } else if (tipo === "reps") {
       const r = parseInt(val, 10);
       if (Number.isFinite(r) && r > 0) { reps.set(celda, r); celdas.add(celda); }
+    } else if (tipo === "rir") {
+      const r = parseInt(val, 10);
+      if (Number.isFinite(r) && r >= 0 && r <= 10) { rires.set(celda, r); celdas.add(celda); }
     } else {
       const p = parseFloat(val);
       pesos.set(celda, isNaN(p) ? null : p);
@@ -185,7 +189,7 @@ export function materializarSesiones({ rutina, registros, previo } = {}) {
       reps: reps.has(celda) ? reps.get(celda) : null,
       repsSource: reps.has(celda) ? "manual" : null,
       targetRepsSnapshot,
-      rir: null,
+      rir: rires.has(celda) ? rires.get(celda) : null,
       type: "working",
       completed,
       completedAt: null,

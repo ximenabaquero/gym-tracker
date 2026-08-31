@@ -31,11 +31,13 @@ y es idempotente (el gate de versión corta si ya está al día).
   - `${semana}_${ejId}_${serie}_peso` → string (kg)
   - `${semana}_${ejId}_${serie}_reps` → string (repeticiones reales; **ausente = las de la
     rutina**, que es lo que hace que el volumen de antes sea estimado)
+  - `${semana}_${ejId}_${serie}_rir` → string "0"–"10" (repeticiones en reserva; **el 0 es
+    válido**, significa al fallo). Solo si se activa `gym_rir`.
   - `${semana}_${dia}_nota` → string
   - `semana` = lunes ISO (`YYYY-MM-DD`), calendario **local**. Usa `claveRegistro`/`claveNota` de
     [`src/utils/registros.js`](src/utils/registros.js) para no romper el formato.
 - `gym_data_v3` — **modelo de sesiones** (ver abajo).
-- Preferencias: `gym_theme`, `gym_timer_auto`, `gym_sonido`, `gym_onboarded`, `gym_nombre`.
+- Preferencias: `gym_theme`, `gym_timer_auto`, `gym_sonido`, `gym_onboarded`, `gym_nombre`, `gym_rir`.
 - Respaldos/diagnóstico: `gym_backup_v1`, `gym_backup_v2`, `gym_backup_pre_import`,
   `gym_migracion_error`, `gym_error_ultimo`, `<clave>_corrupto`.
 

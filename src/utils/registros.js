@@ -1,6 +1,6 @@
 // Lógica pura sobre el objeto `registros` (persistido en localStorage).
 // Claves v2 (esquema `gym_schema_version` = 2, ver utils/migraciones.js):
-//   `${semana}_${ejId}_${serie}_${tipo}`  (tipo: "check" | "peso" | "reps") — por ID inmutable
+//   `${semana}_${ejId}_${serie}_${tipo}`  (tipo: "check" | "peso" | "reps" | "rir") — por ID inmutable
 //
 // `reps` guarda las repeticiones REALES de esa serie, y solo existe si difieren de las
 // que marca la rutina: su AUSENCIA significa "hice las que tocaban". Por eso un año de
@@ -57,6 +57,16 @@ export function repsAnotadas(registros, semana, ejId, serie) {
   if (v === undefined || v === null || v === "") return null;
   const n = parseInt(v, 10);
   return Number.isFinite(n) && n > 0 ? n : null;
+}
+
+// RIR (repeticiones en reserva) de una serie, o null si no se anotó.
+// OJO: 0 es un valor VÁLIDO y significativo — quiere decir que llegaste al fallo.
+// Por eso no vale la validación de reps, que descarta el 0.
+export function rirAnotado(registros, semana, ejId, serie) {
+  const v = registros[claveRegistro(semana, ejId, serie, "rir")];
+  if (v === undefined || v === null || v === "") return null;
+  const n = parseInt(v, 10);
+  return Number.isFinite(n) && n >= 0 && n <= 10 ? n : null;
 }
 
 // Repeticiones que CUENTAN para esta serie, y de dónde salen. Sin anotar se usan las

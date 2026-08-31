@@ -94,6 +94,22 @@ body { background: var(--bg); }
 .reps-input.anotada { color: var(--pr-text); border-color: var(--pr-border); background: var(--pr-bg); }
 .reps-x { color: var(--text-faint); font-size: 13px; flex-shrink: 0; }
 
+/* RIR: vive en la fila de ayuda, con etiqueta porque el número solo no se entiende. */
+.rir-campo { display: inline-flex; align-items: center; gap: 5px; }
+.rir-etiqueta {
+  font-family: 'Space Mono', monospace; font-size: 10px; letter-spacing: 1px;
+  color: var(--text-faint);
+}
+.rir-input {
+  width: 38px; min-height: 32px; padding: 4px; border-radius: 8px;
+  border: 1px solid var(--border-hi); background: var(--surface-hi);
+  color: var(--text-1); text-align: center; outline: none;
+  font-family: 'Space Mono', monospace; font-size: 13px;
+}
+.rir-input:focus { border-color: var(--text-3); }
+.rir-input::placeholder { color: var(--text-faint); }
+.rir-input.anotado { color: var(--pr-text); border-color: var(--pr-border); background: var(--pr-bg); }
+
 .pw-step {
   width: 40px; min-height: 44px; border-radius: 10px;
   background: var(--surface-hi); border: 1px solid var(--border-hi);

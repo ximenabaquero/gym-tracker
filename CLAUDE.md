@@ -114,6 +114,9 @@ Esquema **versionado** (`gym_schema_version`); las migraciones corren en cadena 
   - `${semana}_${ejId}_${serie}_reps`  → string (repeticiones REALES). Solo existe si
     difieren de las de la rutina: su **ausencia significa "hice las que tocaban"**. Por eso
     el historial anterior sigue siendo válido y su volumen es **estimado**.
+  - `${semana}_${ejId}_${serie}_rir`   → string "0"–"10" (repeticiones en reserva).
+    **El "0" es un valor válido** (llegaste al fallo), así que no vale la validación de
+    `reps`, que descarta el cero. Solo se anota si la usuaria activa `gym_rir`.
   - `${semana}_${dia}_nota` → string  (las notas siguen siendo por día)
   - `semana` es la clave del lunes en ISO (`YYYY-MM-DD`), calendario **local**.
 - `gym_data_v3` — **modelo de sesiones** `{ sesiones, series }` (`utils/sesiones.js`). En la Fase 1
@@ -123,7 +126,7 @@ Esquema **versionado** (`gym_schema_version`); las migraciones corren en cadena 
   5,5× el historial plano y con dos años de datos la app se pasaba de la cuota de `localStorage`.
   La CLAVE sigue llamándose `gym_data_v3`; lo que se versiona dentro es el FORMATO.
 - `gym_theme` (`"dark"`|`"light"`), `gym_timer_auto` y `gym_sonido` (`true`/`false`), `gym_onboarded`,
-  `gym_nombre`.
+  `gym_nombre`, `gym_rir` (anotar RIR; **apagado por defecto**, se activa en el editor).
 - Respaldos/diagnóstico: `gym_backup_v1`, `gym_backup_v2`, `gym_backup_pre_import`,
   `gym_migracion_error`, `gym_error_ultimo`.
 

@@ -63,6 +63,9 @@ export function GymProvider({ children }) {
   })();
   const [onboarded, setOnboarded] = useLocalStorage("gym_onboarded", yaUsaba);
   const [nombre, setNombre] = useLocalStorage("gym_nombre", "XIME", { raw: true });
+  // RIR (repeticiones en reserva): apagado por defecto. Es un concepto avanzado y la
+  // fila de serie ya va justa en el móvil; quien no lo use no lo ve nunca.
+  const [rirActivo, setRirActivo] = useLocalStorage("gym_rir", false);
 
   // Semana seleccionada (permite registrar/editar semanas pasadas — backfill).
   // Nunca se persiste: al recargar siempre arranca en la semana actual.
@@ -217,6 +220,15 @@ export function GymProvider({ children }) {
     setRegistros((prev) => almacen.conReps(prev, semana, ejId, serie, val));
   }, [semana, setRegistros]);
 
+  const getRir = useCallback(
+    (ejId, serie) => almacen.rirDeSerie(registros, semana, ejId, serie),
+    [registros, semana]
+  );
+
+  const setRir = useCallback((ejId, serie, val) => {
+    setRegistros((prev) => almacen.conRir(prev, semana, ejId, serie, val));
+  }, [semana, setRegistros]);
+
   // Tocar el círculo N significa "he hecho hasta N", y volver a tocarlo "no he hecho nada
   // desde N". Los efectos (descanso, vibración, scroll) van FUERA del updater: React
   // puede invocarlo dos veces y arrancaría el timer por duplicado.
@@ -288,11 +300,11 @@ export function GymProvider({ children }) {
     const respaldo = generarRespaldo({
       rutina, // la guardada, no el draft del editor
       registros,
-      prefs: { tema, timerAuto, sonido, nombre },
+      prefs: { tema, timerAuto, sonido, nombre, rir: rirActivo },
     });
     descargar(JSON.stringify(respaldo, null, 2), `xime-respaldo-${semanaActualKey}.json`, "application/json");
     mostrarToast("Copia de seguridad descargada ✓");
-  }, [rutina, registros, tema, timerAuto, sonido, nombre, semanaActualKey, mostrarToast]);
+  }, [rutina, registros, tema, timerAuto, sonido, nombre, rirActivo, semanaActualKey, mostrarToast]);
 
   const restaurarRespaldo = useCallback(async (file) => {
     try {
@@ -318,6 +330,7 @@ export function GymProvider({ children }) {
         if (typeof datos.prefs.timerAuto === "boolean") setTimerAuto(datos.prefs.timerAuto);
         if (typeof datos.prefs.sonido === "boolean") setSonido(datos.prefs.sonido);
         if (datos.prefs.nombre) setNombre(datos.prefs.nombre);
+        if (typeof datos.prefs.rir === "boolean") setRirActivo(datos.prefs.rir);
       }
       setOnboarded(true);
       setVista("tracker");
@@ -330,7 +343,7 @@ export function GymProvider({ children }) {
     } catch (err) {
       mostrarToast(err?.message || "No se pudo leer el respaldo");
     }
-  }, [setRutina, setRegistros, setTema, setTimerAuto, setSonido, setNombre, setOnboarded, mostrarToast]);
+  }, [setRutina, setRegistros, setTema, setTimerAuto, setSonido, setNombre, setRirActivo, setOnboarded, mostrarToast]);
 
   // --- Onboarding: aplicar una rutina de inicio (plantilla / vacía / ejemplo / import) ---
   const iniciarConRutina = useCallback((rutinaBase, { editar = false } = {}) => {
@@ -388,7 +401,7 @@ export function GymProvider({ children }) {
     hoyBtnRef, ejercicioRefs, finRef,
     // pesos / series / notas
     getPeso, getPesoAnterior, setPeso, ajustarPeso, propagarPeso,
-    getReps, setReps,
+    getReps, setReps, getRir, setRir, rirActivo, setRirActivo,
     serieHecha, toggleSerie, completarTodoEjercicio, getNota, setNota, limpiarSemana,
     // derivados
     progresoDia, diaCompletado, volumenDia, calcular1RM, streak,
@@ -406,7 +419,7 @@ export function GymProvider({ children }) {
     onboarded, setOnboarded, nombre, setNombre, iniciarConRutina,
     hayDescanso, timerDuracion, iniciarTimer,
     getPeso, getPesoAnterior, setPeso, ajustarPeso, propagarPeso,
-    getReps, setReps,
+    getReps, setReps, getRir, setRir, rirActivo, setRirActivo,
     serieHecha, toggleSerie, completarTodoEjercicio, getNota, setNota, limpiarSemana,
     progresoDia, diaCompletado, volumenDia, calcular1RM, streak,
     indiceMaxPesos, records, recordDeSemana, datosSesiones,

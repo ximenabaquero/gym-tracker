@@ -223,3 +223,57 @@ describe("repeticiones reales", () => {
     expect(almacen.estimacion1RM(d, W, EJ, 2, 10)).toBeCloseTo(62.5 * (1 + 10 / 30));
   });
 });
+
+describe("RIR (repeticiones en reserva)", () => {
+  it("null cuando no se anotó", () => {
+    expect(almacen.rirDeSerie({}, W, EJ, 0)).toBe(null);
+  });
+
+  it("EL CERO CUENTA: significa que llegaste al fallo", () => {
+    const d = almacen.conRir({}, W, EJ, 0, 0);
+    expect(d[claveRegistro(W, EJ, 0, "rir")]).toBe("0");
+    expect(almacen.rirDeSerie(d, W, EJ, 0)).toBe(0);
+    // Y hay que poder distinguirlo de "no anotado", que es la trampa clásica.
+    expect(almacen.rirDeSerie(d, W, EJ, 0)).not.toBe(null);
+  });
+
+  it("acepta el rango 0-10 y descarta lo demás", () => {
+    for (const v of [0, 1, 5, 10]) {
+      expect(almacen.rirDeSerie(almacen.conRir({}, W, EJ, 0, v), W, EJ, 0)).toBe(v);
+    }
+    for (const v of [-1, 11, 99, "abc", "", null, undefined]) {
+      expect(almacen.rirDeSerie(almacen.conRir({}, W, EJ, 0, v), W, EJ, 0)).toBe(null);
+    }
+  });
+
+  it("vaciar el campo borra la clave sin dejar basura", () => {
+    let d = almacen.conRir({}, W, EJ, 0, 2);
+    expect(almacen.rirDeSerie(d, W, EJ, 0)).toBe(2);
+    d = almacen.conRir(d, W, EJ, 0, "");
+    expect(claveRegistro(W, EJ, 0, "rir") in d).toBe(false);
+  });
+
+  it("no muta y no toca peso, reps ni la marca de completada", () => {
+    const base = almacen.conEjercicioCompleto(datosBase(), W, EJ, 2);
+    const copia = JSON.parse(JSON.stringify(base));
+    const d = almacen.conRir(base, W, EJ, 0, 2);
+    expect(base).toEqual(copia);
+    expect(almacen.pesoDeSerie(d, W, EJ, 0)).toBe("60");
+    expect(almacen.serieCompletada(d, W, EJ, 0)).toBe(true);
+  });
+
+  it("el RIR NO altera el volumen ni el 1RM", () => {
+    const rutina = {
+      MARTES: { label: "Lower", color: "#f00", ejercicios: [{ id: EJ, nombre: "Hip Thrust", series: 2, reps: 10 }] },
+    };
+    const sin = almacen.conEjercicioCompleto(datosBase(), W, EJ, 2);
+    const con = almacen.conRir(almacen.conRir(sin, W, EJ, 0, 0), W, EJ, 1, 3);
+    expect(almacen.volumenDeDia(con, W, "MARTES", rutina)).toEqual(almacen.volumenDeDia(sin, W, "MARTES", rutina));
+    expect(almacen.estimacion1RM(con, W, EJ, 2, 10)).toBe(almacen.estimacion1RM(sin, W, EJ, 2, 10));
+  });
+
+  it("sinSemana también se lleva los RIR de esa semana", () => {
+    const d = almacen.conRir({}, W, EJ, 0, 2);
+    expect(almacen.rirDeSerie(almacen.sinSemana(d, W), W, EJ, 0)).toBe(null);
+  });
+});

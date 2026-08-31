@@ -277,3 +277,63 @@ describe("RIR (repeticiones en reserva)", () => {
     expect(almacen.rirDeSerie(almacen.sinSemana(d, W), W, EJ, 0)).toBe(null);
   });
 });
+
+describe("duración de la sesión", () => {
+  const DIA = "MARTES";
+  const min = (n) => n * 60000;
+  const sesion = (desdeMs, hastaMs) => {
+    let d = almacen.conMarcaDeTiempo({}, W, DIA, desdeMs);
+    return almacen.conMarcaDeTiempo(d, W, DIA, hastaMs);
+  };
+
+  it("mide desde la primera serie marcada hasta la última", () => {
+    expect(almacen.duracionDeDia(sesion(0, min(48)), W, DIA)).toBe(48);
+  });
+
+  it("el inicio se fija una vez y no se mueve; el fin sí avanza", () => {
+    let d = almacen.conMarcaDeTiempo({}, W, DIA, min(10));
+    d = almacen.conMarcaDeTiempo(d, W, DIA, min(30));
+    d = almacen.conMarcaDeTiempo(d, W, DIA, min(55));
+    expect(almacen.duracionDeDia(d, W, DIA)).toBe(45); // 55 - 10
+  });
+
+  it("sin marcas no hay duración", () => {
+    expect(almacen.duracionDeDia({}, W, DIA)).toBe(null);
+  });
+
+  it("marcarlo todo de golpe NO inventa una duración", () => {
+    // Si se marcan todas las series en el mismo instante, no sabemos cuánto duró.
+    expect(almacen.duracionDeDia(sesion(0, 0), W, DIA)).toBe(null);
+    expect(almacen.duracionDeDia(sesion(0, 30000), W, DIA)).toBe(null); // medio minuto
+  });
+
+  it("un lapso absurdo se descarta en vez de mostrarlo", () => {
+    // Marcar algo por la mañana y algo más por la noche no es una sesión de 11 h.
+    expect(almacen.duracionDeDia(sesion(0, min(660)), W, DIA)).toBe(null);
+    expect(almacen.duracionDeDia(sesion(0, min(almacen.DURACION_MAX_MIN + 1)), W, DIA)).toBe(null);
+    expect(almacen.duracionDeDia(sesion(0, min(almacen.DURACION_MAX_MIN)), W, DIA)).toBe(almacen.DURACION_MAX_MIN);
+  });
+
+  it("aguanta marcas corruptas sin romperse", () => {
+    for (const v of ["abc", "", null]) {
+      expect(almacen.duracionDeDia({ [`${W}_${DIA}_inicio`]: v, [`${W}_${DIA}_fin`]: v }, W, DIA)).toBe(null);
+    }
+  });
+
+  it("cada día lleva su propia sesión", () => {
+    let d = almacen.conMarcaDeTiempo({}, W, "MARTES", 0);
+    d = almacen.conMarcaDeTiempo(d, W, "MARTES", min(40));
+    d = almacen.conMarcaDeTiempo(d, W, "JUEVES", min(1000));
+    d = almacen.conMarcaDeTiempo(d, W, "JUEVES", min(1075));
+    expect(almacen.duracionDeDia(d, W, "MARTES")).toBe(40);
+    expect(almacen.duracionDeDia(d, W, "JUEVES")).toBe(75);
+  });
+
+  it("no muta y sinSemana se las lleva", () => {
+    const base = { [`${W}_ej_a_0_peso`]: "60" };
+    const copia = { ...base };
+    const d = almacen.conMarcaDeTiempo(base, W, DIA, 0);
+    expect(base).toEqual(copia);
+    expect(almacen.duracionDeDia(almacen.sinSemana(d, W), W, DIA)).toBe(null);
+  });
+});

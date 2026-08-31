@@ -85,6 +85,7 @@ export function materializarSesiones({ rutina, registros, previo } = {}) {
   const rires = new Map();           // celda -> number 0-10 (solo si se anotó)
   const celdas = new Set();          // union de celdas con datos
   const notas = new Map();           // `${weekKey}|${dia}` -> valor
+  const tiempos = new Map();         // `${weekKey}|${dia}` -> { inicio, fin } en ms
   const clavesNoReconocidas = [];
 
   for (const [key, val] of entradas) {
@@ -95,6 +96,18 @@ export function materializarSesiones({ rutina, registros, previo } = {}) {
     // Nota: `${weekKey}_${dia}_nota`
     if (parts.length === 3 && parts[2] === "nota" && DIAS.includes(parts[1])) {
       notas.set(`${weekKey}|${parts[1]}`, val);
+      continue;
+    }
+
+    // Marcas de tiempo de la sesión: `${weekKey}_${dia}_inicio|fin`
+    if (parts.length === 3 && (parts[2] === "inicio" || parts[2] === "fin") && DIAS.includes(parts[1])) {
+      const ms = parseInt(val, 10);
+      if (Number.isFinite(ms)) {
+        const k = `${weekKey}|${parts[1]}`;
+        const t = tiempos.get(k) || {};
+        t[parts[2]] = ms;
+        tiempos.set(k, t);
+      }
       continue;
     }
 
@@ -222,8 +235,8 @@ export function materializarSesiones({ rutina, registros, previo } = {}) {
       routineDayId: m.routineDayId,
       routineDayLabel: m.routineDayLabel,
       weekKey: m.weekKey,
-      startedAt: null,
-      finishedAt: null,
+      startedAt: marcaISO(tiempos, m, "inicio"),
+      finishedAt: marcaISO(tiempos, m, "fin"),
       status: "completed",
       notes: notasPorSesion.get(sessionId) ?? "",
       legacy: true,
@@ -250,6 +263,14 @@ export function materializarSesiones({ rutina, registros, previo } = {}) {
     series,
     diagnostico: { clavesNoReconocidas, conflictos, orfanadas, incompletas },
   };
+}
+
+// Las marcas de tiempo se guardan en epoch ms y se emiten en ISO, que es más
+// legible si alguien abre el documento a mano.
+function marcaISO(tiempos, meta, extremo) {
+  if (!meta.routineDayId) return null;
+  const ms = tiempos.get(`${meta.weekKey}|${meta.routineDayId}`)?.[extremo];
+  return Number.isFinite(ms) ? new Date(ms).toISOString() : null;
 }
 
 // Volumen ESTIMADO de datos legados: usa targetRepsSnapshot (repeticiones OBJETIVO),

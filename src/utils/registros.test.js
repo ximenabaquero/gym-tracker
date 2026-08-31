@@ -167,3 +167,21 @@ describe("repsAnotadas / repsEfectivas", () => {
     expect(repsEfectivas({}, W, "ej_a", 0, undefined)).toEqual({ reps: null, fuente: "target" });
   });
 });
+
+describe("fmtDuracion", () => {
+  it("formatea minutos y horas en español", async () => {
+    const { fmtDuracion } = await import("./formato.js");
+    expect(fmtDuracion(1)).toBe("1 min");
+    expect(fmtDuracion(48)).toBe("48 min");
+    expect(fmtDuracion(60)).toBe("1 h");
+    expect(fmtDuracion(72)).toBe("1 h 12 min");
+    expect(fmtDuracion(125)).toBe("2 h 5 min");
+  });
+
+  it("no enseña nada cuando no hay duración fiable", () => {
+    const f = (v) => import("./formato.js").then((m) => m.fmtDuracion(v));
+    return Promise.all([f(0), f(null), f(undefined), f(NaN)]).then((r) =>
+      expect(r).toEqual([null, null, null, null])
+    );
+  });
+});

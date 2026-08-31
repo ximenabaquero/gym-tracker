@@ -1,12 +1,13 @@
 import { useGym } from "../../context/GymContext.jsx";
 import { textoColor } from "../../utils/color.js";
-import { fmtVolumen } from "../../utils/formato.js";
+import { fmtVolumen, fmtDuracion } from "../../utils/formato.js";
 
 export default function DiaHeader() {
-  const { rutina, diaActivo, progresoDia, volumenDia, tema, hayDescanso, iniciarTimer, timerDuracion } = useGym();
+  const { rutina, diaActivo, progresoDia, volumenDia, duracionDia, tema, hayDescanso, iniciarTimer, timerDuracion } = useGym();
   const diaData = rutina[diaActivo];
   const prog = progresoDia(diaActivo);
   const vol = volumenDia(diaActivo);
+  const minutos = duracionDia(diaActivo);
   const cTxt = textoColor(diaData?.color, tema);
   const esEntreno = diaData?.ejercicios?.length > 0;
 
@@ -41,7 +42,11 @@ export default function DiaHeader() {
               ? "Estimado: alguna serie usa las repeticiones de la rutina porque no anotaste las reales"
               : "Calculado con las repeticiones que anotaste"}
           >
-            {fmtVolumen(vol)} movidos
+            {fmtVolumen(vol)} movidos{minutos ? ` · ${fmtDuracion(minutos)}` : ""}
+          </p>
+        ) : minutos ? (
+          <p style={{ fontSize: 12, color: "var(--text-3)", fontFamily: "'Space Mono', monospace" }}>
+            {fmtDuracion(minutos)}
           </p>
         ) : <span />}
         {esEntreno && !hayDescanso && (

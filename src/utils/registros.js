@@ -19,6 +19,11 @@ export function claveNota(semana, dia) {
   return `${semana}_${dia}_nota`;
 }
 
+// Marcas de tiempo de la sesión de un día (epoch ms como string).
+export function claveTiempo(semana, dia, extremo) {
+  return `${semana}_${dia}_${extremo}`; // extremo: "inicio" | "fin"
+}
+
 // Índice de pesos máximos: UNA sola pasada sobre `registros` que devuelve
 // `{ [semana]: { [ejId]: maxPeso } }`. Sustituye a un getMaxPeso(semana, ejId) que
 // recorría todo el mapa en cada llamada: el historial pide 8 semanas × N ejercicios,

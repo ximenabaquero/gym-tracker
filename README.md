@@ -34,6 +34,8 @@ y es idempotente (el gate de versión corta si ya está al día).
   - `${semana}_${ejId}_${serie}_rir` → string "0"–"10" (repeticiones en reserva; **el 0 es
     válido**, significa al fallo). Solo si se activa `gym_rir`.
   - `${semana}_${dia}_nota` → string
+  - `${semana}_${dia}_inicio` / `_fin` → epoch ms (duración de la sesión; solo se escriben
+    entrenando de verdad, no al rellenar días pasados)
   - `semana` = lunes ISO (`YYYY-MM-DD`), calendario **local**. Usa `claveRegistro`/`claveNota` de
     [`src/utils/registros.js`](src/utils/registros.js) para no romper el formato.
 - `gym_data_v3` — **modelo de sesiones** (ver abajo).

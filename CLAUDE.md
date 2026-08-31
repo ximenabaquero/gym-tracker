@@ -35,7 +35,7 @@ La app estaba en un solo archivo y se componentizó. Dónde vive cada cosa:
   `setState`: React puede invocarlos dos veces y el timer arrancaría por duplicado.
 - **`constants/`** — `rutina.js` (RUTINA_DEFAULT, DIAS, COLORES_PRESET) y `layout.js` (TABBAR_H).
 - **`utils/`** — lógica **pura** y testeable, sin React:
-  - `formato.js` — `fmtPeso` y `fmtVolumen`. El **"≈" del volumen no es decorativo**:
+  - `formato.js` — `fmtPeso`, `fmtVolumen` y `fmtDuracion`. El **"≈" del volumen no es decorativo**:
     aparece solo cuando alguna serie tuvo que usar las reps de la rutina en vez de unas
     anotadas. No lo pongas a mano en la UI; sale de aquí.
   - `almacen.js` — **la única capa que sabe cómo está guardado el entrenamiento.** Habla en
@@ -118,6 +118,9 @@ Esquema **versionado** (`gym_schema_version`); las migraciones corren en cadena 
     **El "0" es un valor válido** (llegaste al fallo), así que no vale la validación de
     `reps`, que descarta el cero. Solo se anota si la usuaria activa `gym_rir`.
   - `${semana}_${dia}_nota` → string  (las notas siguen siendo por día)
+  - `${semana}_${dia}_inicio` / `_fin` → epoch ms como string. Duración de la sesión.
+    **Solo se escriben cuando de verdad estás entrenando** (semana actual y día de hoy):
+    rellenar un día pasado no debe fabricar una duración.
   - `semana` es la clave del lunes en ISO (`YYYY-MM-DD`), calendario **local**.
 - `gym_data_v3` — **modelo de sesiones** `{ sesiones, series }` (`utils/sesiones.js`). En la Fase 1
   es una **vista derivada** de `(rutina, registros)`: `GymContext` la re-materializa y persiste en

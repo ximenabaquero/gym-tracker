@@ -1,6 +1,7 @@
 import { useEffect, lazy, Suspense } from "react";
 import { GymProvider, useGym } from "./context/GymContext.jsx";
-import { TABBAR_H } from "./constants/layout.js";
+import { TABBAR_H, TIMER_PANEL_H } from "./constants/layout.js";
+import ErrorBoundary from "./components/layout/ErrorBoundary.jsx";
 import Toast from "./components/layout/Toast.jsx";
 import Header from "./components/layout/Header.jsx";
 import TabBar from "./components/layout/TabBar.jsx";
@@ -15,8 +16,8 @@ import "./styles/theme.css";
 const ProgresoView = lazy(() => import("./components/progreso/ProgresoView.jsx"));
 
 function AppContent() {
-  const { vista, tema, rutinaEdit, timer, onboarded } = useGym();
-  const bottomGap = TABBAR_H + (timer ? 168 : 0) + 16;
+  const { vista, tema, rutinaEdit, hayDescanso, onboarded } = useGym();
+  const bottomGap = TABBAR_H + (hayDescanso ? TIMER_PANEL_H : 0) + 16;
 
   // Al cambiar de pestaña, la nueva vista abre desde arriba (el scroll no persiste entre vistas).
   useEffect(() => {
@@ -68,9 +69,14 @@ function AppContent() {
 }
 
 export default function App() {
+  // El boundary va POR ENCIMA del provider, para cubrir también los fallos del propio
+  // GymProvider. Su pantalla de recuperación lee localStorage directo (no el contexto),
+  // así que puede descargar el respaldo aunque lo que se haya roto sea el estado.
   return (
-    <GymProvider>
-      <AppContent />
-    </GymProvider>
+    <ErrorBoundary>
+      <GymProvider>
+        <AppContent />
+      </GymProvider>
+    </ErrorBoundary>
   );
 }

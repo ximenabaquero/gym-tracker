@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { claveRegistro, claveNota, fmtPeso, getMaxPeso, progresoDia, diaCompletado, calcular1RM, volumenDia, calcularStreak } from "./registros.js";
+import { claveRegistro, claveNota, fmtPeso, indexarMaxPesos, maxPesoDe, progresoDia, diaCompletado, calcular1RM, volumenDia, calcularStreak } from "./registros.js";
 
 const W = "2026-07-13";
 const rutina = {
@@ -40,9 +40,56 @@ describe("duplicados de nombre NO colisionan (ids distintos)", () => {
     const p = progresoDia(registros, W, "MARTES", rutina);
     expect(p).toEqual({ total: 4, hechas: 1, pct: 25 });
   });
-  it("getMaxPeso es por id exacto", () => {
-    expect(getMaxPeso(registros, W, "ej_a")).toBe(60);
-    expect(getMaxPeso(registros, W, "ej_b")).toBe(null);
+  it("el índice de pesos es por id exacto", () => {
+    const idx = indexarMaxPesos(registros);
+    expect(maxPesoDe(idx, W, "ej_a")).toBe(60);
+    expect(maxPesoDe(idx, W, "ej_b")).toBe(null);
+  });
+});
+
+describe("indexarMaxPesos", () => {
+  it("se queda con el peso máximo de cada ejercicio y semana", () => {
+    const W2 = "2026-07-06";
+    const idx = indexarMaxPesos({
+      [claveRegistro(W, "ej_a", 0, "peso")]: "50",
+      [claveRegistro(W, "ej_a", 1, "peso")]: "62.5",
+      [claveRegistro(W, "ej_a", 2, "peso")]: "55",
+      [claveRegistro(W2, "ej_a", 0, "peso")]: "40",
+    });
+    expect(maxPesoDe(idx, W, "ej_a")).toBe(62.5);
+    expect(maxPesoDe(idx, W2, "ej_a")).toBe(40);
+  });
+
+  it("ignora checks, notas, pesos vacíos y claves no reconocidas", () => {
+    const idx = indexarMaxPesos({
+      [claveRegistro(W, "ej_a", 0)]: true,
+      [claveNota(W, "MARTES")]: "buen día",
+      [claveRegistro(W, "ej_a", 1, "peso")]: "",
+      [claveRegistro(W, "ej_a", 2, "peso")]: "abc",
+      basura_peso: "99",
+      gym_algo_raro: "1",
+    });
+    expect(idx).toEqual({});
+    expect(maxPesoDe(idx, W, "ej_a")).toBe(null);
+  });
+
+  it("parsea bien ids con guiones bajos y números de serie de 2 cifras", () => {
+    // El ejId lleva "_" dentro y puede acabar en dígitos: la serie es el último tramo.
+    const idx = indexarMaxPesos({
+      [claveRegistro(W, "ej_abc12", 3, "peso")]: "70",
+      [claveRegistro(W, "ej_abc", 12, "peso")]: "80",
+    });
+    expect(maxPesoDe(idx, W, "ej_abc12")).toBe(70);
+    expect(maxPesoDe(idx, W, "ej_abc")).toBe(80);
+  });
+
+  it("no mezcla ejercicios cuyo id es prefijo de otro", () => {
+    const idx = indexarMaxPesos({
+      [claveRegistro(W, "ej_a", 0, "peso")]: "100",
+      [claveRegistro(W, "ej_ab", 0, "peso")]: "20",
+    });
+    expect(maxPesoDe(idx, W, "ej_a")).toBe(100);
+    expect(maxPesoDe(idx, W, "ej_ab")).toBe(20);
   });
 });
 

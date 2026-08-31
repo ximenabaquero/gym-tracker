@@ -61,7 +61,7 @@ function detectarDelim(text) {
 }
 
 function parseCSV(text) {
-  text = String(text).replace(/^﻿/, "");
+  text = String(text).replace(/^\uFEFF/, ""); // BOM de Excel
   const delim = detectarDelim(text);
   const filas = [];
   let campo = "", fila = [], enComillas = false;
@@ -156,7 +156,7 @@ function csvCell(v) {
 
 export function descargar(texto, filename, mime = "text/csv;charset=utf-8") {
   // El BOM ayuda a Excel a leer UTF-8 en CSV; para JSON no se añade.
-  const contenido = mime.startsWith("text/csv") ? "﻿" + texto : texto;
+  const contenido = mime.startsWith("text/csv") ? "\uFEFF" + texto : texto;
   const blob = new Blob([contenido], { type: mime });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");

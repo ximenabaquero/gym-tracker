@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { useGym } from "../../context/GymContext.jsx";
-import { TABBAR_H } from "../../constants/layout.js";
+import { TABBAR_H, TIMER_PANEL_H } from "../../constants/layout.js";
 import DiaNav from "./DiaNav.jsx";
 import DiaHeader from "./DiaHeader.jsx";
 import CelebracionDia from "./CelebracionDia.jsx";
@@ -9,9 +9,9 @@ import NotasDia from "./NotasDia.jsx";
 import ResumenSemanal from "./ResumenSemanal.jsx";
 
 export default function TrackerView() {
-  const { rutina, diaActivo, timer } = useGym();
+  const { rutina, diaActivo, hayDescanso } = useGym();
   const diaData = rutina[diaActivo];
-  const bottomGap = TABBAR_H + (timer ? 168 : 0) + 16;
+  const bottomGap = TABBAR_H + (hayDescanso ? TIMER_PANEL_H : 0) + 16;
 
   // Al cambiar de día, empezar desde arriba (no heredar el scroll del día anterior).
   useEffect(() => {
@@ -27,7 +27,7 @@ export default function TrackerView() {
         <CelebracionDia />
 
         {/* Ejercicios */}
-        {!diaData?.ejercicios.length ? (
+        {!diaData?.ejercicios?.length ? (
           <div style={{
             textAlign: "center", padding: "48px 24px", color: "var(--text-3)",
             background: "var(--surface)", border: "1px solid var(--border)",
@@ -38,7 +38,10 @@ export default function TrackerView() {
             <p style={{ fontSize: 14, marginTop: 10, color: "var(--text-3)", lineHeight: 1.5 }}>Recarga energía para mañana.<br />El descanso también es entrenamiento 💪</p>
           </div>
         ) : (
-          diaData.ejercicios.map((ej, i) => <EjercicioCard key={i} ej={ej} index={i} />)
+          // key por id inmutable, no por índice: si no, al borrar o reordenar
+          // ejercicios el estado local de la tarjeta (el panel ⓘ abierto) se queda
+          // pegado a la posición en vez de seguir al ejercicio.
+          diaData.ejercicios.map((ej, i) => <EjercicioCard key={ej.id} ej={ej} index={i} />)
         )}
 
         <NotasDia />

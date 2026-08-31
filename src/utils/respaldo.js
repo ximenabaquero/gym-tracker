@@ -2,6 +2,8 @@
 // Lógica pura: generar, validar y normalizar (migrar respaldos de esquemas viejos).
 
 import { SCHEMA_VERSION, migrarV1aV2 } from "./migraciones.js";
+import { DIAS } from "../constants/rutina.js";
+import { nuevoId } from "./id.js";
 
 const APP_ID = "xime-gym-tracker";
 
@@ -38,11 +40,39 @@ export function validarRespaldo(obj) {
   return true;
 }
 
+// Deja la rutina con la forma que la app da por hecha: los 7 días presentes, con
+// `ejercicios` SIEMPRE array y cada ejercicio con id estable, series y reps usables.
+// `validarRespaldo` solo comprueba que sea un objeto plano, así que un respaldo
+// editado a mano (o de otra versión) podía entrar con días faltantes y tumbar el
+// tracker al renderizar. Nada de esto descarta datos buenos: solo rellena huecos.
+export function sanearRutina(rutina) {
+  const limpia = {};
+  for (const dia of DIAS) {
+    const orig = rutina && typeof rutina[dia] === "object" && rutina[dia] !== null ? rutina[dia] : {};
+    const ejercicios = Array.isArray(orig.ejercicios) ? orig.ejercicios : [];
+    // Un día que falta (o que se queda sin ejercicios) es un descanso — los mismos
+    // valores que usa el importador de CSV en utils/rutinaIO.js.
+    limpia[dia] = {
+      label: typeof orig.label === "string" ? orig.label : "Descanso 🛌",
+      color: typeof orig.color === "string" ? orig.color : "#A0A0B0",
+      ejercicios: ejercicios
+        .filter((e) => e && typeof e === "object" && typeof e.nombre === "string")
+        .map((e) => ({
+          ...e,
+          id: typeof e.id === "string" && e.id ? e.id : nuevoId(),
+          series: Number.isFinite(+e.series) && +e.series > 0 ? Math.floor(+e.series) : 3,
+          reps: Number.isFinite(+e.reps) && +e.reps > 0 ? Math.floor(+e.reps) : 12,
+        })),
+    };
+  }
+  return limpia;
+}
+
 // Devuelve { rutina, registros, prefs } en el esquema actual (migra si es v1).
 export function normalizarRespaldo(obj) {
   if (obj.schemaVersion < 2) {
     const r = migrarV1aV2({ rutina: obj.rutina, registros: obj.registros });
-    return { rutina: r.rutina, registros: r.registros, prefs: obj.prefs || {} };
+    return { rutina: sanearRutina(r.rutina), registros: r.registros, prefs: obj.prefs || {} };
   }
-  return { rutina: obj.rutina, registros: obj.registros, prefs: obj.prefs || {} };
+  return { rutina: sanearRutina(obj.rutina), registros: obj.registros, prefs: obj.prefs || {} };
 }

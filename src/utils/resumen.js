@@ -1,7 +1,15 @@
 // Generación y compartir del resumen semanal.
 
 import { DIAS } from "../constants/rutina.js";
-import { progresoDia, volumenDia, calcularStreak } from "./registros.js";
+import { progresoDia, volumenDia, calcularStreak, indexarMaxPesos } from "./registros.js";
+import { recordsDeLaSemana } from "./records.js";
+
+// Nombre de cada ejercicio por id, para poder nombrar los récords.
+function nombresPorId(rutina) {
+  const m = {};
+  DIAS.forEach((d) => (rutina[d]?.ejercicios || []).forEach((e) => { m[e.id] = e.nombre; }));
+  return m;
+}
 
 export function generarTextoResumen(registros, rutina, semana, nombre = "XIME") {
   const emojisEstado = { completado: "✅", parcial: "⏳", descanso: "😴" };
@@ -21,7 +29,19 @@ export function generarTextoResumen(registros, rutina, semana, nombre = "XIME") 
   }, 0);
   const streak = calcularStreak(registros, rutina);
 
+  // Récords batidos esta semana: lo mejor que se puede contar de un entrenamiento.
+  const nombres = nombresPorId(rutina);
+  const records = recordsDeLaSemana(indexarMaxPesos(registros), semana)
+    .filter((r) => nombres[r.ejId]) // sin nombre no se puede contar
+    .sort((a, b) => b.peso - a.peso);
+
   let texto = `${nombre} Gym Tracker 💪\nSemana del ${semana}\n\n${lineas.join("\n")}`;
+  if (records.length) {
+    texto += `\n\n🏆 ${records.length === 1 ? "Récord nuevo" : "Récords nuevos"}:\n`;
+    texto += records
+      .map((r) => `   ${nombres[r.ejId]} — ${r.peso} kg (antes ${r.anterior})`)
+      .join("\n");
+  }
   if (streak > 0) texto += `\n\n🔥 ${streak} ${streak === 1 ? "semana" : "semanas"} consecutivas`;
   if (volSemana > 0) texto += `\n💪 Total: ${volSemana.toLocaleString("es")} kg movidos esta semana`;
   return texto;

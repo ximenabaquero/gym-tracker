@@ -1,6 +1,10 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { supabase, BUCKET_PROGRESO } from "../lib/supabase.js";
 import { comprimirImagen } from "../utils/imagen.js";
+
+// Cuánto valen las URLs firmadas y cada cuánto se renuevan (a la mitad de su vida).
+const VIGENCIA_URLS = 60 * 60; // segundos
+const REFRESCO_URLS = (VIGENCIA_URLS / 2) * 1000; // ms
 
 // Estado y acciones de la pestaña Progreso: sesión (código por correo, PWA-friendly)
 // y fotos semanales en Supabase Storage (`{user_id}/{weekKey}.jpg`, bucket privado).
@@ -11,6 +15,7 @@ export function useProgreso() {
   const [fotos, setFotos] = useState([]); // [{ semana, url }] ordenadas asc
   const [cargando, setCargando] = useState(false);
   const [subiendo, setSubiendo] = useState(false);
+  const firmadasEnRef = useRef(0); // cuándo se firmaron las URLs actuales
 
   // Mantener la sesión (persiste en localStorage del propio supabase-js).
   useEffect(() => {
@@ -34,12 +39,13 @@ export function useProgreso() {
         .list(usuario.id, { limit: 500, sortBy: { column: "name", order: "asc" } });
       if (error) throw error;
       const jpgs = (archivos || []).filter((a) => a.name.endsWith(".jpg"));
-      if (!jpgs.length) { setFotos([]); return; }
+      if (!jpgs.length) { firmadasEnRef.current = Date.now(); setFotos([]); return; }
       const rutas = jpgs.map((a) => `${usuario.id}/${a.name}`);
       const { data: firmadas, error: e2 } = await supabase.storage
         .from(BUCKET_PROGRESO)
-        .createSignedUrls(rutas, 60 * 60); // 1h
+        .createSignedUrls(rutas, VIGENCIA_URLS);
       if (e2) throw e2;
+      firmadasEnRef.current = Date.now();
       setFotos(jpgs.map((a, i) => ({
         semana: a.name.replace(".jpg", ""),
         url: firmadas[i]?.signedUrl || null,
@@ -49,7 +55,28 @@ export function useProgreso() {
     }
   }, [configurado, usuario]);
 
+  // La primera carga sí arranca con un setCargando(true) síncrono: es el precio de
+  // tener un indicador de carga honesto, y son unos pocos renders extra al abrir la
+  // pestaña (no en el camino caliente del entrenamiento).
+  // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { cargarFotos().catch(() => {}); }, [cargarFotos]);
+
+  // Las URLs firmadas CADUCAN. Sin renovarlas, dejar la pestaña abierta más de una
+  // hora —o volver a ella al día siguiente— mostraba la galería con las fotos rotas.
+  // Se renuevan a mitad de vida, al volver a primer plano o mientras la app está a la
+  // vista (si está en segundo plano no hace falta: al volver se comprueba).
+  useEffect(() => {
+    if (!configurado || !usuario) return;
+    const tocaRefrescar = () =>
+      document.visibilityState === "visible" && Date.now() - firmadasEnRef.current > REFRESCO_URLS;
+    const refrescar = () => { if (tocaRefrescar()) cargarFotos().catch(() => {}); };
+    const id = setInterval(refrescar, 60 * 1000);
+    document.addEventListener("visibilitychange", refrescar);
+    return () => {
+      clearInterval(id);
+      document.removeEventListener("visibilitychange", refrescar);
+    };
+  }, [configurado, usuario, cargarFotos]);
 
   // --- Auth por código de un solo uso enviado al correo ---
   async function enviarCodigo(email) {

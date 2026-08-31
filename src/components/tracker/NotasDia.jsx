@@ -2,7 +2,7 @@ import { useGym } from "../../context/GymContext.jsx";
 
 export default function NotasDia() {
   const { rutina, diaActivo, getNota, setNota } = useGym();
-  if (!(rutina[diaActivo]?.ejercicios.length > 0)) return null;
+  if (!(rutina[diaActivo]?.ejercicios?.length > 0)) return null;
 
   return (
     <div style={{ marginTop: 20, marginBottom: 8 }}>

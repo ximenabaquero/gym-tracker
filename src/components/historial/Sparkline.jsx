@@ -1,4 +1,6 @@
-export default function Sparkline({ values, color }) {
+// `w`/`h` por defecto son el tamaño de la fila del historial; el detalle de un
+// ejercicio la reutiliza más grande. Con `tendencia={false}` se omite la flecha.
+export default function Sparkline({ values, color, w = 88, h = 32, tendencia = true }) {
   const nonNull = values.filter((v) => v !== null);
   if (nonNull.length < 2) {
     return (
@@ -7,7 +9,6 @@ export default function Sparkline({ values, color }) {
       </span>
     );
   }
-  const w = 88, h = 32;
   const min = Math.min(...nonNull);
   const max = Math.max(...nonNull);
   const range = max - min || 1;
@@ -24,14 +25,16 @@ export default function Sparkline({ values, color }) {
   const trendColor = trend === "↑" ? "var(--pos)" : trend === "↓" ? "var(--neg)" : "var(--text-faint)";
   return (
     <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-      <svg width={w} height={h}>
+      <svg width={w} height={h} style={{ overflow: "visible" }}>
         <path d={d} fill="none" stroke={color + "40"} strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" />
         <path d={d} fill="none" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
         {last && <circle cx={last.x} cy={last.y} r={3} fill={color} />}
       </svg>
-      <span style={{ fontSize: 14, fontWeight: 700, color: trendColor, fontFamily: "'Space Mono', monospace", minWidth: 16 }}>
-        {trend}
-      </span>
+      {tendencia && (
+        <span style={{ fontSize: 14, fontWeight: 700, color: trendColor, fontFamily: "'Space Mono', monospace", minWidth: 16 }}>
+          {trend}
+        </span>
+      )}
     </div>
   );
 }

@@ -1,4 +1,7 @@
-@import url('https://fonts.googleapis.com/css2?family=DM+Sans:ital,wght@0,300;0,500;0,700;1,300&family=Space+Mono:wght@700&display=swap');
+/* Fuentes auto-hospedadas (public/fonts). Vite las inlinea en el CSS del build,
+   así que no hay petición extra ni dependencia de fonts.googleapis.com — y entran
+   al precache del service worker, de modo que la app se ve bien también offline. */
+@import './fuentes.css';
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
 
@@ -7,6 +10,7 @@
   --border: #26263a; --border-hi: #35354f;
   --text-1: #f0f0f5; --text-2: #bcbccd; --text-3: #9494a8; --text-faint: #7a7a90;
   --on-accent: #0a0a0f; --pos: #4ade80; --neg: #f87171;
+  --pr-bg: #3a2e0d; --pr-text: #fbbf24; --pr-border: #5a4712;
   --shadow: 0 8px 28px rgba(0,0,0,0.5); --shadow-sm: 0 2px 10px rgba(0,0,0,0.4);
   --shadow-color: rgba(0,0,0,0.6);
 }
@@ -15,6 +19,7 @@
   --border: #e3e2ee; --border-hi: #d3d2e2;
   --text-1: #17171f; --text-2: #42424c; --text-3: #63636f; --text-faint: #8c8c9c;
   --on-accent: #0a0a0f; --pos: #16a34a; --neg: #dc2626;
+  --pr-bg: #fef3c7; --pr-text: #92400e; --pr-border: #fcd34d;
   --shadow: 0 8px 28px rgba(80,80,120,0.14); --shadow-sm: 0 2px 10px rgba(80,80,120,0.08);
   --shadow-color: rgba(80,80,120,0.14);
 }
@@ -49,6 +54,17 @@ body { background: var(--bg); }
 .progress-bar-fill { height: 100%; border-radius: 3px; transition: width 0.4s cubic-bezier(0.4,0,0.2,1); }
 
 .tag { display: inline-block; padding: 4px 11px; border-radius: 20px; font-size: 12px; font-weight: 700; letter-spacing: 0.5px; }
+
+/* Récord personal. Usa su propio color (ámbar) en vez del color del día: es un
+   evento puntual y tiene que distinguirse del resto de la tarjeta. */
+.pr-badge {
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 2px 8px; border-radius: 20px; white-space: nowrap;
+  font-family: 'Space Mono', monospace; font-size: 11px; font-weight: 700; letter-spacing: 0.5px;
+  background: var(--pr-bg); color: var(--pr-text); border: 1px solid var(--pr-border);
+}
+@keyframes prPop { 0% { transform: scale(0.7); opacity: 0; } 60% { transform: scale(1.08); } 100% { transform: scale(1); opacity: 1; } }
+.pr-badge.nuevo { animation: prPop 0.35s cubic-bezier(0.34,1.56,0.64,1); }
 
 @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
 .hoy-dot { animation: pulse 2s infinite; }

@@ -1,4 +1,4 @@
-import { useGym } from "../../context/GymContext.jsx";
+import { useDescanso } from "../../context/GymContext.jsx";
 import { TABBAR_H } from "../../constants/layout.js";
 import styles from "./TimerPanel.module.css";
 
@@ -10,7 +10,7 @@ export default function TimerPanel() {
   const {
     timer, timerDuracion, iniciarTimer, cerrarTimer,
     pausarTimer, reanudarTimer, extenderTimer, timerAuto, setTimerAuto, sonido, setSonido,
-  } = useGym();
+  } = useDescanso();
   if (!timer) return null;
 
   // --- Estado terminado ---

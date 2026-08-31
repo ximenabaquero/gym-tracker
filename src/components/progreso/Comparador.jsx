@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 
 const selectStyle = {
   background: "var(--surface-hi)", border: "1px solid var(--border-hi)",
@@ -9,14 +9,14 @@ const selectStyle = {
 
 // Comparador "antes vs ahora": dos fotos lado a lado con selector de semana.
 export default function Comparador({ fotos }) {
-  const [semA, setSemA] = useState(fotos[0]?.semana);
-  const [semB, setSemB] = useState(fotos[fotos.length - 1]?.semana);
+  const [elegidaA, setSemA] = useState(fotos[0]?.semana);
+  const [elegidaB, setSemB] = useState(fotos[fotos.length - 1]?.semana);
 
-  // Si cambia la lista (subida/borrado), mantener selecciones válidas.
-  useEffect(() => {
-    if (!fotos.find((f) => f.semana === semA)) setSemA(fotos[0]?.semana);
-    if (!fotos.find((f) => f.semana === semB)) setSemB(fotos[fotos.length - 1]?.semana);
-  }, [fotos]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Si cambia la lista (subida/borrado), la selección se RECALCULA en vez de
+  // corregirse con un efecto: así nunca hay un render intermedio con una semana
+  // que ya no existe, y sobra un ciclo de render por cada cambio de la galería.
+  const semA = fotos.some((f) => f.semana === elegidaA) ? elegidaA : fotos[0]?.semana;
+  const semB = fotos.some((f) => f.semana === elegidaB) ? elegidaB : fotos[fotos.length - 1]?.semana;
 
   if (fotos.length < 2) return null;
 

@@ -8,17 +8,23 @@ const EjercicioDetalle = lazy(() => import("../catalogo/EjercicioDetalle.jsx"));
 
 export default function EjercicioCard({ ej, index }) {
   const [detalleAbierto, setDetalleAbierto] = useState(false);
-  const { rutina, diaActivo, serieHecha, calcular1RM, completarTodoEjercicio, ejercicioRefs, tema } = useGym();
+  const { rutina, diaActivo, serieHecha, calcular1RM, completarTodoEjercicio, ejercicioRefs, tema, recordDeSemana } = useGym();
   const color = rutina[diaActivo]?.color;
   const cTxt = textoColor(color, tema);
 
   const seriesHechas = Array.from({ length: ej.series }).filter((_, s) => serieHecha(ej.id, s)).length;
   const ejCompleto = seriesHechas === ej.series;
   const rm1 = calcular1RM(ej.id, ej.series, ej.reps);
+  const pr = recordDeSemana(ej.id); // null, o { peso, anterior }
 
   return (
     <div
-      ref={(el) => (ejercicioRefs.current[index] = el)}
+      // Recoge los nodos en el array de refs del contexto para que `scrollAlSiguiente`
+      // pueda desplazarse a la tarjeta siguiente. La regla avisa de mutación, pero los
+      // callback refs corren DESPUÉS del commit, nunca durante el render, así que aquí
+      // es seguro (y es el patrón estándar para juntar refs de una lista).
+      // eslint-disable-next-line react-hooks/immutability
+      ref={(el) => { ejercicioRefs.current[index] = el; }}
       className={"ejercicio-card" + (ejCompleto ? " completo" : "")}
     >
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 16, gap: 10 }}>
@@ -37,7 +43,7 @@ export default function EjercicioCard({ ej, index }) {
               >ⓘ</button>
             )}
           </p>
-          <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 4 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 4, flexWrap: "wrap" }}>
             <p style={{ fontSize: 13, color: "var(--text-3)" }}>
               {ej.series} × {ej.reps} reps
             </p>
@@ -45,6 +51,15 @@ export default function EjercicioCard({ ej, index }) {
               <p style={{ fontSize: 12, color: cTxt, fontFamily: "'Space Mono', monospace" }}>
                 ≈{Math.round(rm1)}kg 1RM
               </p>
+            )}
+            {pr && (
+              <span
+                className="pr-badge nuevo"
+                title={`Nuevo récord en ${ej.nombre}: ${pr.peso} kg (antes ${pr.anterior} kg)`}
+                aria-label={`Nuevo récord personal: ${pr.peso} kilos, antes ${pr.anterior} kilos`}
+              >
+                🏆 PR
+              </span>
             )}
           </div>
         </div>

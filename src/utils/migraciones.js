@@ -21,13 +21,23 @@
 //     (la app sigue funcionando con v2). En la Fase 1 gym_data_v3 es una vista
 //     derivada; GymContext la re-materializa en cada carga.
 //   - respaldo previo de los crudos v2 en `gym_backup_v2`.
+//
+// v3 -> v4:
+//   - `gym_data_v3` pasa a guardarse en FORMATO COMPACTO (utils/compacto.js): ~80% menos
+//     bytes. El modelo en memoria no cambia; solo cambia como se serializa. La CLAVE
+//     sigue llamandose gym_data_v3 (es "el documento de sesiones"); su formato se versiona
+//     dentro, en el campo `v`, y el lector acepta los dos.
+//   - No hace falta respaldo: la transformacion es reversible y `gym_registros` (la fuente
+//     de verdad) ni se toca. En su lugar la migracion COMPRUEBA la ida y vuelta antes de
+//     escribir, que es una garantia mas fuerte que una copia.
 
 import { DIAS } from "../constants/rutina.js";
 import { nuevoId } from "./id.js";
 import { parseWeekKey, addDiasKey } from "./fecha.js";
 import { materializarSesiones, docV3Vacio } from "./sesiones.js";
+import { comprimirDoc, expandirDoc, esCompacto } from "./compacto.js";
 
-export const SCHEMA_VERSION = 3;
+export const SCHEMA_VERSION = 4;
 export const CLAVE_VERSION = "gym_schema_version";
 export const CLAVE_BACKUP_V1 = "gym_backup_v1";
 export const CLAVE_BACKUP_V2 = "gym_backup_v2";
@@ -218,6 +228,43 @@ function pasoV2aV3(storage) {
   }
 }
 
+// Paso v3 -> v4: reescribe gym_data_v3 en formato compacto. NO toca gym_rutina ni
+// gym_registros. Solo escribe si la ida y vuelta reproduce el documento EXACTO; si no,
+// deja el formato anterior (que se sigue leyendo igual) y reintenta en la proxima carga.
+function pasoV3aV4(storage) {
+  const raw = storage.getItem(CLAVE_DATOS_V3);
+  try {
+    if (raw == null) {
+      storage.setItem(CLAVE_VERSION, "4");
+      return true;
+    }
+    const doc = parseSeguro(raw);
+    if (esCompacto(doc)) {
+      storage.setItem(CLAVE_VERSION, "4"); // ya estaba compacto (idempotente)
+      return true;
+    }
+    const ser = JSON.stringify(comprimirDoc(doc));
+    if (JSON.stringify(expandirDoc(JSON.parse(ser))) !== JSON.stringify(doc)) {
+      throw new Error("la ida y vuelta del formato compacto no reproduce el documento");
+    }
+    storage.setItem(CLAVE_DATOS_V3, ser);
+    storage.setItem(CLAVE_VERSION, "4");
+    storage.removeItem(CLAVE_ERROR_MIGRACION);
+    const antes = raw.length, despues = ser.length;
+    if (antes > 0) {
+      console.info(
+        `migracion v3->v4: documento de sesiones compactado ${(antes / 1024).toFixed(0)} KB -> ` +
+        `${(despues / 1024).toFixed(0)} KB (${(100 - (despues / antes) * 100).toFixed(0)}% menos)`
+      );
+    }
+    return true;
+  } catch (err) {
+    try { storage.setItem(CLAVE_ERROR_MIGRACION, String(err?.message || err)); } catch {}
+    console.error("migracion v3->v4 fallo; el documento de sesiones sigue en el formato anterior", err);
+    return false;
+  }
+}
+
 // Runner: corre en cadena las migraciones pendientes sobre `storage` (inyectable para tests).
 export function correrMigraciones(storage = localStorage) {
   let version = parseInt(storage.getItem(CLAVE_VERSION) || "1", 10);
@@ -228,7 +275,7 @@ export function correrMigraciones(storage = localStorage) {
 
   // Instalación fresca: nada que migrar. Crear el documento v3 vacío y estampar la versión.
   if (rawRutina == null && rawRegistros == null) {
-    try { storage.setItem(CLAVE_DATOS_V3, JSON.stringify(docV3Vacio())); } catch {}
+    try { storage.setItem(CLAVE_DATOS_V3, JSON.stringify(comprimirDoc(docV3Vacio()))); } catch {}
     storage.setItem(CLAVE_VERSION, String(SCHEMA_VERSION));
     return;
   }
@@ -238,6 +285,10 @@ export function correrMigraciones(storage = localStorage) {
     version = 2;
   }
   if (version < 3) {
-    pasoV2aV3(storage);
+    if (!pasoV2aV3(storage)) return; // fallo: reintenta en la proxima carga
+    version = 3;
+  }
+  if (version < 4) {
+    pasoV3aV4(storage);
   }
 }

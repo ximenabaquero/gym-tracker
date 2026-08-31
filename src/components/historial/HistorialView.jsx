@@ -2,7 +2,7 @@ import { lazy, Suspense, useMemo, useState } from "react";
 import { useGym } from "../../context/GymContext.jsx";
 import { DIAS } from "../../constants/rutina.js";
 import { getWeeksBefore } from "../../utils/fecha.js";
-import { maxPesoDe, claveRegistro, claveNota } from "../../utils/registros.js";
+import * as almacen from "../../utils/almacen.js";
 import { textoColor } from "../../utils/color.js";
 import Sparkline from "./Sparkline.jsx";
 
@@ -89,14 +89,8 @@ export default function HistorialView() {
                 <span style={{ fontSize: 10, color: "var(--text-faint)", fontFamily: "'Space Mono', monospace" }}>{dia.slice(0, 3)}</span>
               </div>
             );
-            let total = 0, done = 0;
-            ejs.forEach((e) => {
-              for (let s = 0; s < e.series; s++) {
-                total++;
-                if (registros[claveRegistro(semanaActual, e.id, s)]) done++;
-              }
-            });
-            const pct = total ? done / total : 0;
+            const prog = almacen.progresoDeDia(registros, semanaActual, dia, rutina);
+            const pct = prog && prog.total ? prog.hechas / prog.total : 0;
             return (
               <button
                 key={dia}
@@ -176,7 +170,7 @@ export default function HistorialView() {
               {dia} — {rutina[dia].label}
             </p>
             {rutina[dia].ejercicios.map((ej) => {
-              const vals = weeks.map((w) => maxPesoDe(indiceMaxPesos, w, ej.id));
+              const vals = weeks.map((w) => almacen.maxPesoDe(indiceMaxPesos, w, ej.id));
               const lastVal = vals.filter((v) => v !== null).slice(-1)[0];
               return (
                 <button
@@ -208,7 +202,7 @@ export default function HistorialView() {
       {(() => {
         const notes = DIAS
           .filter((d) => rutina[d]?.ejercicios?.length > 0)
-          .map((d) => ({ dia: d, nota: registros[claveNota(semanaActual, d)] }))
+          .map((d) => ({ dia: d, nota: almacen.notaDeDia(registros, semanaActual, d) }))
           .filter((x) => x.nota);
         if (!notes.length) return null;
         return (

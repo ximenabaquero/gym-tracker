@@ -1,7 +1,7 @@
 // Generación y compartir del resumen semanal.
 
 import { DIAS } from "../constants/rutina.js";
-import { progresoDia, volumenDia, calcularStreak, indexarMaxPesos } from "./registros.js";
+import * as almacen from "./almacen.js";
 import { recordsDeLaSemana } from "./records.js";
 
 // Nombre de cada ejercicio por id, para poder nombrar los récords.
@@ -14,7 +14,7 @@ function nombresPorId(rutina) {
 export function generarTextoResumen(registros, rutina, semana, nombre = "XIME") {
   const emojisEstado = { completado: "✅", parcial: "⏳", descanso: "😴" };
   const lineas = DIAS.map((dia) => {
-    const prog = progresoDia(registros, semana, dia, rutina);
+    const prog = almacen.progresoDeDia(registros, semana, dia, rutina);
     const label = rutina[dia]?.label || "";
     const nombre = dia.charAt(0) + dia.slice(1).toLowerCase();
     if (!prog) return `${emojisEstado.descanso} ${nombre.toUpperCase()} – Descanso`;
@@ -24,14 +24,14 @@ export function generarTextoResumen(registros, rutina, semana, nombre = "XIME") 
   });
 
   const volSemana = DIAS.reduce((acc, dia) => {
-    const v = volumenDia(registros, semana, dia, rutina);
+    const v = almacen.volumenDeDia(registros, semana, dia, rutina);
     return acc + (v || 0);
   }, 0);
-  const streak = calcularStreak(registros, rutina);
+  const streak = almacen.rachaSemanal(registros, rutina);
 
   // Récords batidos esta semana: lo mejor que se puede contar de un entrenamiento.
   const nombres = nombresPorId(rutina);
-  const records = recordsDeLaSemana(indexarMaxPesos(registros), semana)
+  const records = recordsDeLaSemana(almacen.indiceMaxPesos(registros), semana)
     .filter((r) => nombres[r.ejId]) // sin nombre no se puede contar
     .sort((a, b) => b.peso - a.peso);
 

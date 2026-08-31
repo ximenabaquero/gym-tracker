@@ -1,10 +1,10 @@
 import { createContext, useCallback, useContext, useMemo, useRef, useState, useEffect } from "react";
 import { RUTINA_DEFAULT, DIAS } from "../constants/rutina.js";
 import { getHoy, getCurrentWeekKey, addDiasKey } from "../utils/fecha.js";
-import {
-  claveRegistro, claveNota, fmtPeso, progresoDia as _progresoDia, diaCompletado as _diaCompletado,
-  calcular1RM as _calcular1RM, volumenDia as _volumenDia, calcularStreak, indexarMaxPesos,
-} from "../utils/registros.js";
+import { fmtPeso } from "../utils/registros.js";
+// Todas las lecturas y escrituras de entrenamiento pasan por el almacén: el contexto
+// ya no construye ni conoce ninguna clave de localStorage.
+import * as almacen from "../utils/almacen.js";
 import { recordsHistoricos, recordsAntesDe, recordDeLaSemana } from "../utils/records.js";
 import { compartirResumen } from "../utils/resumen.js";
 import { primeAudio, chime } from "../utils/sonido.js";
@@ -167,21 +167,16 @@ export function GymProvider({ children }) {
     return () => clearTimeout(t);
   }, [rutina, registros]);
 
-  // --- Claves y pesos (por id inmutable del ejercicio; ver utils/migraciones.js) ---
-  const getPeso = useCallback((ejId, s) => registros[claveRegistro(semana, ejId, s, "peso")] || "", [registros, semana]);
+  // --- Pesos (por id inmutable del ejercicio; ver utils/migraciones.js) ---
+  const getPeso = useCallback((ejId, s) => almacen.pesoDeSerie(registros, semana, ejId, s), [registros, semana]);
 
-  const getPesoAnterior = useCallback((ejId, s) => {
-    const semAnt = addDiasKey(semana, -7);
-    return registros[claveRegistro(semAnt, ejId, s, "peso")] || null;
-  }, [registros, semana]);
+  const getPesoAnterior = useCallback(
+    (ejId, s) => almacen.pesoDeLaSemanaAnterior(registros, semana, ejId, s),
+    [registros, semana]
+  );
 
   const setPeso = useCallback((ejId, s, val) => {
-    setRegistros((prev) => {
-      const next = { ...prev };
-      const k = claveRegistro(semana, ejId, s, "peso");
-      if (val) next[k] = val; else delete next[k];
-      return next;
-    });
+    setRegistros((prev) => almacen.conPeso(prev, semana, ejId, s, val));
   }, [semana, setRegistros]);
 
   const ajustarPeso = useCallback((ejId, s, delta) => {
@@ -194,14 +189,7 @@ export function GymProvider({ children }) {
   }, [getPeso, getPesoAnterior, setPeso]);
 
   const propagarPeso = useCallback((ejId, desde, totalSeries, valor) => {
-    setRegistros((prev) => {
-      const next = { ...prev };
-      for (let s = desde + 1; s < totalSeries; s++) {
-        const k = claveRegistro(semana, ejId, s, "peso");
-        if (valor) next[k] = valor; else delete next[k];
-      }
-      return next;
-    });
+    setRegistros((prev) => almacen.conPesoPropagado(prev, semana, ejId, desde, totalSeries, valor));
   }, [semana, setRegistros]);
 
   // --- Series / checks ---
@@ -213,89 +201,62 @@ export function GymProvider({ children }) {
     }, 140);
   }, [rutina, diaActivo]);
 
-  const serieHecha = useCallback((ejId, serie) => !!registros[claveRegistro(semana, ejId, serie, "check")], [registros, semana]);
+  const serieHecha = useCallback(
+    (ejId, serie) => almacen.serieCompletada(registros, semana, ejId, serie),
+    [registros, semana]
+  );
 
+  // Tocar el círculo N significa "he hecho hasta N", y volver a tocarlo "no he hecho nada
+  // desde N". Los efectos (descanso, vibración, scroll) van FUERA del updater: React
+  // puede invocarlo dos veces y arrancaría el timer por duplicado.
   const toggleSerie = useCallback((ejId, totalSeries, clickedIdx, ejIdx) => {
-    const allDoneUpTo = Array.from({ length: clickedIdx + 1 }, (_, s) => s)
-      .every((s) => registros[claveRegistro(semana, ejId, s, "check")]);
-    setRegistros((prev) => {
-      const next = { ...prev };
-      if (allDoneUpTo) {
-        for (let s = clickedIdx; s < totalSeries; s++) {
-          delete next[claveRegistro(semana, ejId, s, "check")];
-        }
-      } else {
-        for (let s = 0; s <= clickedIdx; s++) {
-          next[claveRegistro(semana, ejId, s, "check")] = true;
-        }
-        for (let s = clickedIdx + 1; s < totalSeries; s++) {
-          delete next[claveRegistro(semana, ejId, s, "check")];
-        }
-        if (timerAuto) iniciarTimer();
-      }
-      return next;
-    });
-    if (!allDoneUpTo && clickedIdx === totalSeries - 1) {
+    const desmarca = almacen.completasHasta(registros, semana, ejId, clickedIdx);
+    setRegistros((prev) => (desmarca
+      ? almacen.sinSeriesDesde(prev, semana, ejId, clickedIdx, totalSeries)
+      : almacen.conSeriesMarcadasHasta(prev, semana, ejId, clickedIdx, totalSeries)));
+    if (desmarca) return;
+    if (timerAuto) iniciarTimer();
+    if (clickedIdx === totalSeries - 1) {
       try { navigator.vibrate?.(30); } catch {}
       scrollAlSiguiente(ejIdx);
     }
   }, [registros, semana, setRegistros, timerAuto, iniciarTimer, scrollAlSiguiente]);
 
   const completarTodoEjercicio = useCallback((ejId, totalSeries, estaCompleto, ejIdx) => {
-    setRegistros((prev) => {
-      const next = { ...prev };
-      if (estaCompleto) {
-        for (let s = 0; s < totalSeries; s++) {
-          delete next[claveRegistro(semana, ejId, s, "check")];
-        }
-      } else {
-        for (let s = 0; s < totalSeries; s++) {
-          next[claveRegistro(semana, ejId, s, "check")] = true;
-        }
-        if (timerAuto) iniciarTimer();
-      }
-      return next;
-    });
-    if (!estaCompleto) scrollAlSiguiente(ejIdx);
+    setRegistros((prev) => (estaCompleto
+      ? almacen.sinEjercicio(prev, semana, ejId, totalSeries)
+      : almacen.conEjercicioCompleto(prev, semana, ejId, totalSeries)));
+    if (estaCompleto) return;
+    if (timerAuto) iniciarTimer();
+    scrollAlSiguiente(ejIdx);
   }, [semana, setRegistros, timerAuto, iniciarTimer, scrollAlSiguiente]);
 
   // --- Notas (siguen siendo por día) ---
-  const getNota = useCallback((dia) => registros[claveNota(semana, dia)] || "", [registros, semana]);
+  const getNota = useCallback((dia) => almacen.notaDeDia(registros, semana, dia), [registros, semana]);
 
   const setNota = useCallback((dia, val) => {
-    setRegistros((prev) => {
-      const next = { ...prev };
-      const k = claveNota(semana, dia);
-      if (val) next[k] = val; else delete next[k];
-      return next;
-    });
+    setRegistros((prev) => almacen.conNota(prev, semana, dia, val));
   }, [semana, setRegistros]);
 
   const limpiarSemana = useCallback(() => {
-    setRegistros((prev) => {
-      const next = { ...prev };
-      Object.keys(next).forEach((k) => {
-        if (k.startsWith(semana + "_")) delete next[k];
-      });
-      return next;
-    });
+    setRegistros((prev) => almacen.sinSemana(prev, semana));
     setConfirmarLimpiar(false);
     mostrarToast("Semana limpiada");
   }, [semana, setRegistros, mostrarToast]);
 
   // --- Derivados (envuelven las utilidades puras con el estado actual) ---
-  const progresoDia = useCallback((dia) => _progresoDia(registros, semana, dia, rutina), [registros, semana, rutina]);
-  const diaCompletado = useCallback((dia) => _diaCompletado(registros, semana, dia, rutina), [registros, semana, rutina]);
-  const volumenDia = useCallback((dia) => _volumenDia(registros, semana, dia, rutina), [registros, semana, rutina]);
-  const calcular1RM = useCallback((ejId, totalSeries, reps) => _calcular1RM(registros, semana, ejId, totalSeries, reps), [registros, semana]);
+  const progresoDia = useCallback((dia) => almacen.progresoDeDia(registros, semana, dia, rutina), [registros, semana, rutina]);
+  const diaCompletado = useCallback((dia) => almacen.diaCompletado(registros, semana, dia, rutina), [registros, semana, rutina]);
+  const volumenDia = useCallback((dia) => almacen.volumenDeDia(registros, semana, dia, rutina), [registros, semana, rutina]);
+  const calcular1RM = useCallback((ejId, totalSeries, reps) => almacen.estimacion1RM(registros, semana, ejId, totalSeries, reps), [registros, semana]);
   // Recorre hasta 104 semanas: sin memo se recalculaba en CADA render del provider
   // (cada tecla en un peso o una nota, cada tick del timer).
-  const streak = useMemo(() => calcularStreak(registros, rutina), [registros, rutina]);
+  const streak = useMemo(() => almacen.rachaSemanal(registros, rutina), [registros, rutina]);
 
   // --- Récords personales ---
   // Una sola pasada sobre `registros` que alimenta tanto las sparklines del historial
   // como los récords, para que nunca se contradigan.
-  const indiceMaxPesos = useMemo(() => indexarMaxPesos(registros), [registros]);
+  const indiceMaxPesos = useMemo(() => almacen.indiceMaxPesos(registros), [registros]);
   const records = useMemo(() => recordsHistoricos(indiceMaxPesos), [indiceMaxPesos]);
   const recordsPrevios = useMemo(() => recordsAntesDe(indiceMaxPesos, semana), [indiceMaxPesos, semana]);
   // ¿Este ejercicio batió su marca en la semana que se está viendo?

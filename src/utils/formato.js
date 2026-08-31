@@ -17,6 +17,15 @@ export function fmtVolumen(vol) {
   return `${vol.estimado ? "≈ " : ""}${Math.round(vol.kg).toLocaleString("es")} kg`;
 }
 
+// Duración en minutos -> "48 min" / "1 h 12 min". Null si no hay nada que enseñar.
+export function fmtDuracion(min) {
+  if (!Number.isFinite(min) || min < 1) return null;
+  if (min < 60) return `${min} min`;
+  const h = Math.floor(min / 60);
+  const m = min % 60;
+  return m === 0 ? `${h} h` : `${h} h ${m} min`;
+}
+
 // Suma los volúmenes de varios días conservando si el total quedó estimado:
 // basta que UNO lo esté para que el total lo sea.
 export function sumarVolumenes(vols) {

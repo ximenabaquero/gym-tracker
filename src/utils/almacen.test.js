@@ -223,3 +223,170 @@ describe("repeticiones reales", () => {
     expect(almacen.estimacion1RM(d, W, EJ, 2, 10)).toBeCloseTo(62.5 * (1 + 10 / 30));
   });
 });
+
+describe("RIR (repeticiones en reserva)", () => {
+  it("null cuando no se anotó", () => {
+    expect(almacen.rirDeSerie({}, W, EJ, 0)).toBe(null);
+  });
+
+  it("EL CERO CUENTA: significa que llegaste al fallo", () => {
+    const d = almacen.conRir({}, W, EJ, 0, 0);
+    expect(d[claveRegistro(W, EJ, 0, "rir")]).toBe("0");
+    expect(almacen.rirDeSerie(d, W, EJ, 0)).toBe(0);
+    // Y hay que poder distinguirlo de "no anotado", que es la trampa clásica.
+    expect(almacen.rirDeSerie(d, W, EJ, 0)).not.toBe(null);
+  });
+
+  it("acepta el rango 0-10 y descarta lo demás", () => {
+    for (const v of [0, 1, 5, 10]) {
+      expect(almacen.rirDeSerie(almacen.conRir({}, W, EJ, 0, v), W, EJ, 0)).toBe(v);
+    }
+    for (const v of [-1, 11, 99, "abc", "", null, undefined]) {
+      expect(almacen.rirDeSerie(almacen.conRir({}, W, EJ, 0, v), W, EJ, 0)).toBe(null);
+    }
+  });
+
+  it("vaciar el campo borra la clave sin dejar basura", () => {
+    let d = almacen.conRir({}, W, EJ, 0, 2);
+    expect(almacen.rirDeSerie(d, W, EJ, 0)).toBe(2);
+    d = almacen.conRir(d, W, EJ, 0, "");
+    expect(claveRegistro(W, EJ, 0, "rir") in d).toBe(false);
+  });
+
+  it("no muta y no toca peso, reps ni la marca de completada", () => {
+    const base = almacen.conEjercicioCompleto(datosBase(), W, EJ, 2);
+    const copia = JSON.parse(JSON.stringify(base));
+    const d = almacen.conRir(base, W, EJ, 0, 2);
+    expect(base).toEqual(copia);
+    expect(almacen.pesoDeSerie(d, W, EJ, 0)).toBe("60");
+    expect(almacen.serieCompletada(d, W, EJ, 0)).toBe(true);
+  });
+
+  it("el RIR NO altera el volumen ni el 1RM", () => {
+    const rutina = {
+      MARTES: { label: "Lower", color: "#f00", ejercicios: [{ id: EJ, nombre: "Hip Thrust", series: 2, reps: 10 }] },
+    };
+    const sin = almacen.conEjercicioCompleto(datosBase(), W, EJ, 2);
+    const con = almacen.conRir(almacen.conRir(sin, W, EJ, 0, 0), W, EJ, 1, 3);
+    expect(almacen.volumenDeDia(con, W, "MARTES", rutina)).toEqual(almacen.volumenDeDia(sin, W, "MARTES", rutina));
+    expect(almacen.estimacion1RM(con, W, EJ, 2, 10)).toBe(almacen.estimacion1RM(sin, W, EJ, 2, 10));
+  });
+
+  it("sinSemana también se lleva los RIR de esa semana", () => {
+    const d = almacen.conRir({}, W, EJ, 0, 2);
+    expect(almacen.rirDeSerie(almacen.sinSemana(d, W), W, EJ, 0)).toBe(null);
+  });
+});
+
+describe("duración de la sesión", () => {
+  const DIA = "MARTES";
+  const min = (n) => n * 60000;
+  const sesion = (desdeMs, hastaMs) => {
+    let d = almacen.conMarcaDeTiempo({}, W, DIA, desdeMs);
+    return almacen.conMarcaDeTiempo(d, W, DIA, hastaMs);
+  };
+
+  it("mide desde la primera serie marcada hasta la última", () => {
+    expect(almacen.duracionDeDia(sesion(0, min(48)), W, DIA)).toBe(48);
+  });
+
+  it("el inicio se fija una vez y no se mueve; el fin sí avanza", () => {
+    let d = almacen.conMarcaDeTiempo({}, W, DIA, min(10));
+    d = almacen.conMarcaDeTiempo(d, W, DIA, min(30));
+    d = almacen.conMarcaDeTiempo(d, W, DIA, min(55));
+    expect(almacen.duracionDeDia(d, W, DIA)).toBe(45); // 55 - 10
+  });
+
+  it("sin marcas no hay duración", () => {
+    expect(almacen.duracionDeDia({}, W, DIA)).toBe(null);
+  });
+
+  it("marcarlo todo de golpe NO inventa una duración", () => {
+    // Si se marcan todas las series en el mismo instante, no sabemos cuánto duró.
+    expect(almacen.duracionDeDia(sesion(0, 0), W, DIA)).toBe(null);
+    expect(almacen.duracionDeDia(sesion(0, 30000), W, DIA)).toBe(null); // medio minuto
+  });
+
+  it("un lapso absurdo se descarta en vez de mostrarlo", () => {
+    // Marcar algo por la mañana y algo más por la noche no es una sesión de 11 h.
+    expect(almacen.duracionDeDia(sesion(0, min(660)), W, DIA)).toBe(null);
+    expect(almacen.duracionDeDia(sesion(0, min(almacen.DURACION_MAX_MIN + 1)), W, DIA)).toBe(null);
+    expect(almacen.duracionDeDia(sesion(0, min(almacen.DURACION_MAX_MIN)), W, DIA)).toBe(almacen.DURACION_MAX_MIN);
+  });
+
+  it("aguanta marcas corruptas sin romperse", () => {
+    for (const v of ["abc", "", null]) {
+      expect(almacen.duracionDeDia({ [`${W}_${DIA}_inicio`]: v, [`${W}_${DIA}_fin`]: v }, W, DIA)).toBe(null);
+    }
+  });
+
+  it("cada día lleva su propia sesión", () => {
+    let d = almacen.conMarcaDeTiempo({}, W, "MARTES", 0);
+    d = almacen.conMarcaDeTiempo(d, W, "MARTES", min(40));
+    d = almacen.conMarcaDeTiempo(d, W, "JUEVES", min(1000));
+    d = almacen.conMarcaDeTiempo(d, W, "JUEVES", min(1075));
+    expect(almacen.duracionDeDia(d, W, "MARTES")).toBe(40);
+    expect(almacen.duracionDeDia(d, W, "JUEVES")).toBe(75);
+  });
+
+  it("no muta y sinSemana se las lleva", () => {
+    const base = { [`${W}_ej_a_0_peso`]: "60" };
+    const copia = { ...base };
+    const d = almacen.conMarcaDeTiempo(base, W, DIA, 0);
+    expect(base).toEqual(copia);
+    expect(almacen.duracionDeDia(almacen.sinSemana(d, W), W, DIA)).toBe(null);
+  });
+});
+
+describe("series de calentamiento", () => {
+  // 3 series: la primera es calentamiento (20 kg), las otras dos de trabajo (60 y 62.5).
+  const ejercicio = { id: EJ, nombre: "Hip Thrust", series: 3, reps: 10, calentamiento: 1 };
+  const rutina = { MARTES: { label: "Lower", color: "#f00", ejercicios: [ejercicio] } };
+  const datos = {
+    [claveRegistro(W, EJ, 0, "peso")]: "20", [claveRegistro(W, EJ, 0, "check")]: true,
+    [claveRegistro(W, EJ, 1, "peso")]: "60", [claveRegistro(W, EJ, 1, "check")]: true,
+    [claveRegistro(W, EJ, 2, "peso")]: "62.5", [claveRegistro(W, EJ, 2, "check")]: true,
+  };
+
+  it("son SIEMPRE las primeras series", () => {
+    expect(almacen.esCalentamiento(ejercicio, 0)).toBe(true);
+    expect(almacen.esCalentamiento(ejercicio, 1)).toBe(false);
+    expect(almacen.esCalentamiento(ejercicio, 2)).toBe(false);
+  });
+
+  it("el calentamiento NO cuenta como volumen", () => {
+    expect(almacen.volumenDeDia(datos, W, "MARTES", rutina)).toEqual({ kg: 60 * 10 + 62.5 * 10, estimado: true });
+    // Sin marcarlo como calentamiento, los 20 kg sí entrarían:
+    const sinCal = { MARTES: { ...rutina.MARTES, ejercicios: [{ ...ejercicio, calentamiento: 0 }] } };
+    expect(almacen.volumenDeDia(datos, W, "MARTES", sinCal).kg).toBe(20 * 10 + 60 * 10 + 62.5 * 10);
+  });
+
+  it("el 1RM se estima solo con las series de trabajo", () => {
+    expect(almacen.estimacion1RM(datos, W, EJ, 3, 10, 1)).toBeCloseTo(62.5 * (1 + 10 / 30));
+    // Si el calentamiento contara, con una serie muy pesada de calentamiento cambiaría.
+    const raro = { ...datos, [claveRegistro(W, EJ, 0, "peso")]: "999" };
+    expect(almacen.estimacion1RM(raro, W, EJ, 3, 10, 1)).toBeCloseTo(62.5 * (1 + 10 / 30));
+    expect(almacen.estimacion1RM(raro, W, EJ, 3, 10, 0)).toBeCloseTo(999 * (1 + 10 / 30));
+  });
+
+  it("NO afecta a récords ni sparklines: el máximo lo pone la serie de trabajo", () => {
+    expect(almacen.indiceMaxPesos(datos)[W][EJ]).toBe(62.5);
+  });
+
+  it("el progreso del día sigue contando las series de calentamiento (hay que hacerlas)", () => {
+    expect(almacen.progresoDeDia(datos, W, "MARTES", rutina)).toEqual({ total: 3, hechas: 3, pct: 100 });
+  });
+
+  it("valores inválidos o excesivos se tratan como 0 o se recortan", () => {
+    expect(almacen.seriesCalentamiento({ series: 3 })).toBe(0);
+    expect(almacen.seriesCalentamiento({ series: 3, calentamiento: 0 })).toBe(0);
+    expect(almacen.seriesCalentamiento({ series: 3, calentamiento: -2 })).toBe(0);
+    expect(almacen.seriesCalentamiento({ series: 3, calentamiento: "abc" })).toBe(0);
+    expect(almacen.seriesCalentamiento({ series: 3, calentamiento: 99 })).toBe(3); // recortado
+  });
+
+  it("un ejercicio sin la propiedad se comporta exactamente como antes", () => {
+    const sin = { MARTES: { label: "L", color: "#f00", ejercicios: [{ id: EJ, nombre: "X", series: 3, reps: 10 }] } };
+    expect(almacen.volumenDeDia(datos, W, "MARTES", sin).kg).toBe(20 * 10 + 60 * 10 + 62.5 * 10);
+  });
+});

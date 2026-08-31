@@ -20,7 +20,7 @@ const ioBtn = {
 const ioBtnGhost = { ...ioBtn, background: "none", color: "var(--text-2)" };
 
 export default function RutinaEditor() {
-  const { rutinaEdit, setRutinaEdit, guardarRutina, cancelarEdicion, tema, mostrarToast, nombre, setNombre } = useGym();
+  const { rutinaEdit, setRutinaEdit, guardarRutina, cancelarEdicion, tema, mostrarToast, nombre, setNombre, rirActivo, setRirActivo } = useGym();
   const firstActiveDay = DIAS.find((d) => rutinaEdit[d]?.ejercicios?.length > 0) || DIAS[0];
   const [diaEdicion, setDiaEdicion] = useState(firstActiveDay);
   const [catalogoAbierto, setCatalogoAbierto] = useState(false);
@@ -51,6 +51,9 @@ export default function RutinaEditor() {
       const next = JSON.parse(JSON.stringify(prev));
       if (campo === "nombre") {
         next[diaEdicion].ejercicios[idx].nombre = valor;
+      } else if (campo === "calentamiento") {
+        // A diferencia de series/reps, aquí el 0 es el valor normal (sin calentamiento).
+        next[diaEdicion].ejercicios[idx].calentamiento = Math.max(0, parseInt(valor) || 0);
       } else {
         next[diaEdicion].ejercicios[idx][campo] = Math.max(1, parseInt(valor) || 1);
       }
@@ -189,6 +192,41 @@ export default function RutinaEditor() {
             }}
           />
         </div>
+
+        {/* Anotar RIR: apagado por defecto porque añade un campo a cada serie */}
+        <button
+          onClick={() => setRirActivo((v) => !v)}
+          aria-pressed={rirActivo}
+          style={{
+            display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12,
+            width: "100%", marginBottom: 20, textAlign: "left", cursor: "pointer",
+            background: "var(--surface)", border: "1px solid var(--border)",
+            borderRadius: 12, padding: "12px 14px", minHeight: 48,
+            color: "var(--text-1)", font: "inherit",
+          }}
+        >
+          <span style={{ minWidth: 0 }}>
+            <span style={{ display: "block", fontSize: 14 }}>Anotar RIR</span>
+            <span style={{ display: "block", fontSize: 11.5, color: "var(--text-3)", marginTop: 2, lineHeight: 1.4 }}>
+              Repeticiones en reserva: cuántas más podrías haber hecho. Añade un campo a cada serie.
+            </span>
+          </span>
+          <span
+            aria-hidden="true"
+            style={{
+              flexShrink: 0, width: 44, height: 26, borderRadius: 13, position: "relative",
+              background: rirActivo ? "var(--pos)" : "var(--surface-hi)",
+              border: "1px solid " + (rirActivo ? "var(--pos)" : "var(--border-hi)"),
+              transition: "background 0.15s",
+            }}
+          >
+            <span style={{
+              position: "absolute", top: 2, left: rirActivo ? 20 : 2,
+              width: 20, height: 20, borderRadius: "50%", background: "var(--surface)",
+              transition: "left 0.15s", boxShadow: "0 1px 3px rgba(0,0,0,0.3)",
+            }} />
+          </span>
+        </button>
 
         {/* Importar / exportar */}
         <div style={{ marginBottom: 20 }}>

@@ -17,7 +17,7 @@
 
 import { addDiasKey } from "./fecha.js";
 import {
-  claveRegistro, claveNota,
+  claveRegistro, claveNota, claveTiempo,
   progresoDia as _progresoDia,
   diaCompletado as _diaCompletado,
   calcular1RM as _calcular1RM,
@@ -27,6 +27,9 @@ import {
   maxPesoDe as _maxPesoDe,
   repsAnotadas as _repsAnotadas,
   repsEfectivas as _repsEfectivas,
+  rirAnotado as _rirAnotado,
+  seriesCalentamiento as _seriesCalentamiento,
+  esCalentamiento as _esCalentamiento,
 } from "./registros.js";
 import { progresionEjercicio as _progresionEjercicio } from "./progresion.js";
 
@@ -62,6 +65,28 @@ export const repsDeSerie = (datos, semana, ejId, serie) => _repsAnotadas(datos, 
 // Las que cuentan, con su procedencia: { reps, fuente: "manual" | "target" }.
 export const repsEfectivas = (datos, semana, ejId, serie, objetivo) =>
   _repsEfectivas(datos, semana, ejId, serie, objetivo);
+
+// RIR anotado en una serie (0-10), o null. El 0 cuenta: es "hasta el fallo".
+export const rirDeSerie = (datos, semana, ejId, serie) => _rirAnotado(datos, semana, ejId, serie);
+
+// Una sesión más larga que esto no es una sesión: es que se marcaron series por la
+// mañana y alguna más por la noche. Preferimos no enseñar nada a enseñar un número
+// que sabemos falso.
+export const DURACION_MAX_MIN = 240;
+
+// Duración de la sesión de un día en MINUTOS, o null si no se puede saber.
+// Devuelve null también cuando todo se marcó de golpe (span < 1 min): en ese caso
+// no sabemos cuánto duró el entreno, y suponerlo sería inventar.
+export function duracionDeDia(datos, semana, dia) {
+  const ini = parseInt(datos[claveTiempo(semana, dia, "inicio")], 10);
+  const fin = parseInt(datos[claveTiempo(semana, dia, "fin")], 10);
+  if (!Number.isFinite(ini) || !Number.isFinite(fin) || fin <= ini) return null;
+  // El umbral se comprueba en MILISEGUNDOS, no en el resultado ya redondeado: 30
+  // segundos redondean a 1 y se colarían como "1 min".
+  const ms = fin - ini;
+  if (ms < 60000 || ms > DURACION_MAX_MIN * 60000) return null;
+  return Math.round(ms / 60000);
+}
 
 export function notaDeDia(datos, semana, dia) {
   return datos[claveNota(semana, dia)] || "";
@@ -123,6 +148,25 @@ export function conReps(datos, semana, ejId, serie, valor) {
   return next;
 }
 
+// Anota el RIR de una serie. Vaciarlo borra la clave. El 0 SÍ se guarda.
+export function conRir(datos, semana, ejId, serie, valor) {
+  const next = { ...datos };
+  const k = claveRegistro(semana, ejId, serie, "rir");
+  const n = parseInt(valor, 10);
+  if (Number.isFinite(n) && n >= 0 && n <= 10) next[k] = String(n); else delete next[k];
+  return next;
+}
+
+// Deja constancia de cuándo se está entrenando. `inicio` se pone la primera vez y no
+// se toca más; `fin` se actualiza en cada serie que se marca. `ahora` se pasa desde
+// fuera (epoch ms) para que esta función siga siendo pura y usable en un updater.
+export function conMarcaDeTiempo(datos, semana, dia, ahora) {
+  const kIni = claveTiempo(semana, dia, "inicio");
+  const next = { ...datos, [claveTiempo(semana, dia, "fin")]: String(ahora) };
+  if (!next[kIni]) next[kIni] = String(ahora);
+  return next;
+}
+
 export function conNota(datos, semana, dia, valor) {
   const next = { ...datos };
   const k = claveNota(semana, dia);
@@ -147,7 +191,12 @@ export function sinSemana(datos, semana) {
 export const progresoDeDia = (datos, semana, dia, rutina) => _progresoDia(datos, semana, dia, rutina);
 export const diaCompletado = (datos, semana, dia, rutina) => _diaCompletado(datos, semana, dia, rutina);
 export const volumenDeDia = (datos, semana, dia, rutina) => _volumenDia(datos, semana, dia, rutina);
-export const estimacion1RM = (datos, semana, ejId, totalSeries, reps) => _calcular1RM(datos, semana, ejId, totalSeries, reps);
+export const estimacion1RM = (datos, semana, ejId, totalSeries, reps, desde = 0) =>
+  _calcular1RM(datos, semana, ejId, totalSeries, reps, desde);
+// Calentamiento: propiedad de la rutina, no de los registros. Se reexporta desde aquí
+// para que la app tenga un solo sitio del que preguntar por el entrenamiento.
+export const seriesCalentamiento = (ej) => _seriesCalentamiento(ej);
+export const esCalentamiento = (ej, serie) => _esCalentamiento(ej, serie);
 export const rachaSemanal = (datos, rutina, semanaActual) => _calcularStreak(datos, rutina, semanaActual);
 export const indiceMaxPesos = (datos) => _indexarMaxPesos(datos);
 // Lee ese índice. Va aquí y no suelto porque el índice lo produce esta misma capa.

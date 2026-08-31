@@ -110,6 +110,15 @@ export default function EjercicioEditForm({ ej, idx, total, onUpdate, onRemove, 
           onDec={() => onUpdate(idx, "reps", Math.max(1, ej.reps - 1))}
           onInc={() => onUpdate(idx, "reps", Math.min(100, ej.reps + 1))}
         />
+        {/* Las primeras N series son calentamiento: no cuentan como volumen de trabajo.
+            Se deja siempre al menos una serie efectiva. */}
+        <Stepper
+          label="cal."
+          value={ej.calentamiento || 0}
+          onDec={() => onUpdate(idx, "calentamiento", Math.max(0, (ej.calentamiento || 0) - 1))}
+          onInc={() => onUpdate(idx, "calentamiento", Math.min(ej.series - 1, (ej.calentamiento || 0) + 1))}
+          titulo="Series de calentamiento: las primeras, no suman volumen"
+        />
         <div style={{ display: "flex", gap: 6, marginLeft: "auto" }}>
           <button
             onClick={() => onMove(idx, -1)}
@@ -137,9 +146,9 @@ export default function EjercicioEditForm({ ej, idx, total, onUpdate, onRemove, 
   );
 }
 
-function Stepper({ label, value, onDec, onInc }) {
+function Stepper({ label, value, onDec, onInc, titulo }) {
   return (
-    <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+    <div style={{ display: "flex", alignItems: "center", gap: 8 }} title={titulo}>
       <span style={{ fontSize: 12, color: "var(--text-3)" }}>{label}</span>
       <div style={{ display: "flex", alignItems: "center", background: "var(--surface-hi)", border: "1px solid var(--border-hi)", borderRadius: 10, overflow: "hidden" }}>
         <button

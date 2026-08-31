@@ -13,6 +13,7 @@
 // Ver el modelo en el README (WorkoutSession / WorkoutSet / RoutineExercise).
 
 import { DIAS } from "../constants/rutina.js";
+import { seriesCalentamiento } from "./registros.js";
 
 const RE_FECHA = /^\d{4}-\d{2}-\d{2}$/;
 const LABEL_ORPHAN = "Ejercicios eliminados";
@@ -50,7 +51,10 @@ function indexarRutina(rutina) {
       if (!e?.id) return;
       (diasPorId[e.id] || (diasPorId[e.id] = [])).push(dia);
       if (!(e.id in mapa)) {
-        mapa[e.id] = { dia, label: d?.label ?? "", nombre: e.nombre ?? "", reps: e.reps ?? null };
+        mapa[e.id] = {
+          dia, label: d?.label ?? "", nombre: e.nombre ?? "", reps: e.reps ?? null,
+          calentamiento: seriesCalentamiento(e),
+        };
       }
     });
   });
@@ -82,8 +86,10 @@ export function materializarSesiones({ rutina, registros, previo } = {}) {
   const checks = new Set();          // `${weekKey}|${ejId}|${serie}`
   const pesos = new Map();           // celda -> number|null
   const reps = new Map();            // celda -> number (solo si se anotaron)
+  const rires = new Map();           // celda -> number 0-10 (solo si se anotó)
   const celdas = new Set();          // union de celdas con datos
   const notas = new Map();           // `${weekKey}|${dia}` -> valor
+  const tiempos = new Map();         // `${weekKey}|${dia}` -> { inicio, fin } en ms
   const clavesNoReconocidas = [];
 
   for (const [key, val] of entradas) {
@@ -97,10 +103,22 @@ export function materializarSesiones({ rutina, registros, previo } = {}) {
       continue;
     }
 
+    // Marcas de tiempo de la sesión: `${weekKey}_${dia}_inicio|fin`
+    if (parts.length === 3 && (parts[2] === "inicio" || parts[2] === "fin") && DIAS.includes(parts[1])) {
+      const ms = parseInt(val, 10);
+      if (Number.isFinite(ms)) {
+        const k = `${weekKey}|${parts[1]}`;
+        const t = tiempos.get(k) || {};
+        t[parts[2]] = ms;
+        tiempos.set(k, t);
+      }
+      continue;
+    }
+
     // Check/peso: `${weekKey}_${ejId...}_${serie}_${tipo}` (ejId contiene un `_`).
     const tipo = parts[parts.length - 1];
     const serie = parts[parts.length - 2];
-    if (parts.length < 4 || (tipo !== "check" && tipo !== "peso" && tipo !== "reps") || !/^\d+$/.test(serie)) {
+    if (parts.length < 4 || (tipo !== "check" && tipo !== "peso" && tipo !== "reps" && tipo !== "rir") || !/^\d+$/.test(serie)) {
       clavesNoReconocidas.push({ clave: key, valor: val });
       continue;
     }
@@ -111,6 +129,9 @@ export function materializarSesiones({ rutina, registros, previo } = {}) {
     } else if (tipo === "reps") {
       const r = parseInt(val, 10);
       if (Number.isFinite(r) && r > 0) { reps.set(celda, r); celdas.add(celda); }
+    } else if (tipo === "rir") {
+      const r = parseInt(val, 10);
+      if (Number.isFinite(r) && r >= 0 && r <= 10) { rires.set(celda, r); celdas.add(celda); }
     } else {
       const p = parseFloat(val);
       pesos.set(celda, isNaN(p) ? null : p);
@@ -185,8 +206,8 @@ export function materializarSesiones({ rutina, registros, previo } = {}) {
       reps: reps.has(celda) ? reps.get(celda) : null,
       repsSource: reps.has(celda) ? "manual" : null,
       targetRepsSnapshot,
-      rir: null,
-      type: "working",
+      rir: rires.has(celda) ? rires.get(celda) : null,
+      type: !isOrphan && setNumber < (mapa[ejId]?.calentamiento || 0) ? "warmup" : "working",
       completed,
       completedAt: null,
       orphaned: isOrphan,
@@ -218,8 +239,8 @@ export function materializarSesiones({ rutina, registros, previo } = {}) {
       routineDayId: m.routineDayId,
       routineDayLabel: m.routineDayLabel,
       weekKey: m.weekKey,
-      startedAt: null,
-      finishedAt: null,
+      startedAt: marcaISO(tiempos, m, "inicio"),
+      finishedAt: marcaISO(tiempos, m, "fin"),
       status: "completed",
       notes: notasPorSesion.get(sessionId) ?? "",
       legacy: true,
@@ -248,12 +269,21 @@ export function materializarSesiones({ rutina, registros, previo } = {}) {
   };
 }
 
+// Las marcas de tiempo se guardan en epoch ms y se emiten en ISO, que es más
+// legible si alguien abre el documento a mano.
+function marcaISO(tiempos, meta, extremo) {
+  if (!meta.routineDayId) return null;
+  const ms = tiempos.get(`${meta.weekKey}|${meta.routineDayId}`)?.[extremo];
+  return Number.isFinite(ms) ? new Date(ms).toISOString() : null;
+}
+
 // Volumen ESTIMADO de datos legados: usa targetRepsSnapshot (repeticiones OBJETIVO),
 // no reps reales (v2 nunca las registró). Marcado como estimado a propósito; no
 // mezclar con métricas de datos reales.
 export function volumenEstimadoLegado(series) {
   let vol = 0;
   for (const s of series || []) {
+    if (s.type === "warmup") continue; // el calentamiento no es volumen de trabajo
     if (s.completed && s.weightKg != null && s.targetRepsSnapshot != null) {
       vol += s.weightKg * s.targetRepsSnapshot;
     }

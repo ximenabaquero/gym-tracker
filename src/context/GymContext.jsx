@@ -63,6 +63,9 @@ export function GymProvider({ children }) {
   })();
   const [onboarded, setOnboarded] = useLocalStorage("gym_onboarded", yaUsaba);
   const [nombre, setNombre] = useLocalStorage("gym_nombre", "XIME", { raw: true });
+  // RIR (repeticiones en reserva): apagado por defecto. Es un concepto avanzado y la
+  // fila de serie ya va justa en el móvil; quien no lo use no lo ve nunca.
+  const [rirActivo, setRirActivo] = useLocalStorage("gym_rir", false);
 
   // Semana seleccionada (permite registrar/editar semanas pasadas — backfill).
   // Nunca se persiste: al recargar siempre arranca en la semana actual.
@@ -217,30 +220,55 @@ export function GymProvider({ children }) {
     setRegistros((prev) => almacen.conReps(prev, semana, ejId, serie, val));
   }, [semana, setRegistros]);
 
+  const getRir = useCallback(
+    (ejId, serie) => almacen.rirDeSerie(registros, semana, ejId, serie),
+    [registros, semana]
+  );
+
+  const setRir = useCallback((ejId, serie, val) => {
+    setRegistros((prev) => almacen.conRir(prev, semana, ejId, serie, val));
+  }, [semana, setRegistros]);
+
+  // Solo se deja marca de tiempo cuando de VERDAD estás entrenando: semana actual y
+  // día de hoy. Rellenar un día pasado no debe fabricar una duración de sesión.
+  const entrenandoAhora = esSemanaActual && diaActivo === hoy;
+
   // Tocar el círculo N significa "he hecho hasta N", y volver a tocarlo "no he hecho nada
   // desde N". Los efectos (descanso, vibración, scroll) van FUERA del updater: React
   // puede invocarlo dos veces y arrancaría el timer por duplicado.
   const toggleSerie = useCallback((ejId, totalSeries, clickedIdx, ejIdx) => {
     const desmarca = almacen.completasHasta(registros, semana, ejId, clickedIdx);
-    setRegistros((prev) => (desmarca
-      ? almacen.sinSeriesDesde(prev, semana, ejId, clickedIdx, totalSeries)
-      : almacen.conSeriesMarcadasHasta(prev, semana, ejId, clickedIdx, totalSeries)));
+    const ahora = Date.now(); // fuera del updater: este debe ser puro
+    setRegistros((prev) => {
+      const next = desmarca
+        ? almacen.sinSeriesDesde(prev, semana, ejId, clickedIdx, totalSeries)
+        : almacen.conSeriesMarcadasHasta(prev, semana, ejId, clickedIdx, totalSeries);
+      return !desmarca && entrenandoAhora
+        ? almacen.conMarcaDeTiempo(next, semana, diaActivo, ahora)
+        : next;
+    });
     if (desmarca) return;
     if (timerAuto) iniciarTimer();
     if (clickedIdx === totalSeries - 1) {
       try { navigator.vibrate?.(30); } catch {}
       scrollAlSiguiente(ejIdx);
     }
-  }, [registros, semana, setRegistros, timerAuto, iniciarTimer, scrollAlSiguiente]);
+  }, [registros, semana, setRegistros, timerAuto, iniciarTimer, scrollAlSiguiente, entrenandoAhora, diaActivo]);
 
   const completarTodoEjercicio = useCallback((ejId, totalSeries, estaCompleto, ejIdx) => {
-    setRegistros((prev) => (estaCompleto
-      ? almacen.sinEjercicio(prev, semana, ejId, totalSeries)
-      : almacen.conEjercicioCompleto(prev, semana, ejId, totalSeries)));
+    const ahora = Date.now();
+    setRegistros((prev) => {
+      const next = estaCompleto
+        ? almacen.sinEjercicio(prev, semana, ejId, totalSeries)
+        : almacen.conEjercicioCompleto(prev, semana, ejId, totalSeries);
+      return !estaCompleto && entrenandoAhora
+        ? almacen.conMarcaDeTiempo(next, semana, diaActivo, ahora)
+        : next;
+    });
     if (estaCompleto) return;
     if (timerAuto) iniciarTimer();
     scrollAlSiguiente(ejIdx);
-  }, [semana, setRegistros, timerAuto, iniciarTimer, scrollAlSiguiente]);
+  }, [semana, setRegistros, timerAuto, iniciarTimer, scrollAlSiguiente, entrenandoAhora, diaActivo]);
 
   // --- Notas (siguen siendo por día) ---
   const getNota = useCallback((dia) => almacen.notaDeDia(registros, semana, dia), [registros, semana]);
@@ -259,7 +287,12 @@ export function GymProvider({ children }) {
   const progresoDia = useCallback((dia) => almacen.progresoDeDia(registros, semana, dia, rutina), [registros, semana, rutina]);
   const diaCompletado = useCallback((dia) => almacen.diaCompletado(registros, semana, dia, rutina), [registros, semana, rutina]);
   const volumenDia = useCallback((dia) => almacen.volumenDeDia(registros, semana, dia, rutina), [registros, semana, rutina]);
-  const calcular1RM = useCallback((ejId, totalSeries, reps) => almacen.estimacion1RM(registros, semana, ejId, totalSeries, reps), [registros, semana]);
+  // Minutos que duró la sesión, o null si no se puede saber de verdad.
+  const duracionDia = useCallback((dia) => almacen.duracionDeDia(registros, semana, dia), [registros, semana]);
+  const calcular1RM = useCallback(
+    (ejId, totalSeries, reps, desde) => almacen.estimacion1RM(registros, semana, ejId, totalSeries, reps, desde),
+    [registros, semana]
+  );
   // Recorre hasta 104 semanas: sin memo se recalculaba en CADA render del provider
   // (cada tecla en un peso o una nota, cada tick del timer).
   const streak = useMemo(() => almacen.rachaSemanal(registros, rutina), [registros, rutina]);
@@ -288,11 +321,11 @@ export function GymProvider({ children }) {
     const respaldo = generarRespaldo({
       rutina, // la guardada, no el draft del editor
       registros,
-      prefs: { tema, timerAuto, sonido, nombre },
+      prefs: { tema, timerAuto, sonido, nombre, rir: rirActivo },
     });
     descargar(JSON.stringify(respaldo, null, 2), `xime-respaldo-${semanaActualKey}.json`, "application/json");
     mostrarToast("Copia de seguridad descargada ✓");
-  }, [rutina, registros, tema, timerAuto, sonido, nombre, semanaActualKey, mostrarToast]);
+  }, [rutina, registros, tema, timerAuto, sonido, nombre, rirActivo, semanaActualKey, mostrarToast]);
 
   const restaurarRespaldo = useCallback(async (file) => {
     try {
@@ -318,6 +351,7 @@ export function GymProvider({ children }) {
         if (typeof datos.prefs.timerAuto === "boolean") setTimerAuto(datos.prefs.timerAuto);
         if (typeof datos.prefs.sonido === "boolean") setSonido(datos.prefs.sonido);
         if (datos.prefs.nombre) setNombre(datos.prefs.nombre);
+        if (typeof datos.prefs.rir === "boolean") setRirActivo(datos.prefs.rir);
       }
       setOnboarded(true);
       setVista("tracker");
@@ -330,7 +364,7 @@ export function GymProvider({ children }) {
     } catch (err) {
       mostrarToast(err?.message || "No se pudo leer el respaldo");
     }
-  }, [setRutina, setRegistros, setTema, setTimerAuto, setSonido, setNombre, setOnboarded, mostrarToast]);
+  }, [setRutina, setRegistros, setTema, setTimerAuto, setSonido, setNombre, setRirActivo, setOnboarded, mostrarToast]);
 
   // --- Onboarding: aplicar una rutina de inicio (plantilla / vacía / ejemplo / import) ---
   const iniciarConRutina = useCallback((rutinaBase, { editar = false } = {}) => {
@@ -388,10 +422,10 @@ export function GymProvider({ children }) {
     hoyBtnRef, ejercicioRefs, finRef,
     // pesos / series / notas
     getPeso, getPesoAnterior, setPeso, ajustarPeso, propagarPeso,
-    getReps, setReps,
+    getReps, setReps, getRir, setRir, rirActivo, setRirActivo,
     serieHecha, toggleSerie, completarTodoEjercicio, getNota, setNota, limpiarSemana,
     // derivados
-    progresoDia, diaCompletado, volumenDia, calcular1RM, streak,
+    progresoDia, diaCompletado, volumenDia, duracionDia, calcular1RM, streak,
     // récords personales
     indiceMaxPesos, records, recordDeSemana,
     // modelo de sesiones (v3, vista derivada — consumo futuro)
@@ -406,9 +440,9 @@ export function GymProvider({ children }) {
     onboarded, setOnboarded, nombre, setNombre, iniciarConRutina,
     hayDescanso, timerDuracion, iniciarTimer,
     getPeso, getPesoAnterior, setPeso, ajustarPeso, propagarPeso,
-    getReps, setReps,
+    getReps, setReps, getRir, setRir, rirActivo, setRirActivo,
     serieHecha, toggleSerie, completarTodoEjercicio, getNota, setNota, limpiarSemana,
-    progresoDia, diaCompletado, volumenDia, calcular1RM, streak,
+    progresoDia, diaCompletado, volumenDia, duracionDia, calcular1RM, streak,
     indiceMaxPesos, records, recordDeSemana, datosSesiones,
     mostrarToast, compartir, irAVista, guardarRutina, cancelarEdicion,
     exportarRespaldo, restaurarRespaldo,

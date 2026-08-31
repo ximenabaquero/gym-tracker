@@ -1,13 +1,14 @@
 import { useGym } from "../../context/GymContext.jsx";
 import { textoColor } from "../../utils/color.js";
-import { fmtVolumen } from "../../utils/formato.js";
+import { fmtVolumen, fmtDuracion } from "../../utils/formato.js";
 
 export default function CelebracionDia() {
-  const { rutina, diaActivo, progresoDia, volumenDia, streak, compartir, tema, recordDeSemana } = useGym();
+  const { rutina, diaActivo, progresoDia, volumenDia, duracionDia, streak, compartir, tema, recordDeSemana } = useGym();
   const diaData = rutina[diaActivo];
   const cTxt = textoColor(diaData?.color, tema);
   const prog = progresoDia(diaActivo);
   const vol = volumenDia(diaActivo);
+  const minutos = duracionDia(diaActivo);
 
   const completo = prog && prog.pct === 100 && diaData?.ejercicios?.length > 0;
   if (!completo) return null;
@@ -27,6 +28,7 @@ export default function CelebracionDia() {
       </p>
       <p style={{ fontSize: 13, color: "var(--text-2)", marginTop: 6 }}>
         {vol ? `${fmtVolumen(vol)} movidos` : "Buen trabajo"}
+        {minutos ? `  ·  ⏱ ${fmtDuracion(minutos)}` : ""}
         {streak > 0 ? `  ·  🔥 ${streak} ${streak === 1 ? "semana" : "semanas"}` : ""}
       </p>
       {records.length > 0 && (

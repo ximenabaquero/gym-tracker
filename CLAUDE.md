@@ -35,7 +35,7 @@ La app estaba en un solo archivo y se componentizó. Dónde vive cada cosa:
   `setState`: React puede invocarlos dos veces y el timer arrancaría por duplicado.
 - **`constants/`** — `rutina.js` (RUTINA_DEFAULT, DIAS, COLORES_PRESET) y `layout.js` (TABBAR_H).
 - **`utils/`** — lógica **pura** y testeable, sin React:
-  - `formato.js` — `fmtPeso` y `fmtVolumen`. El **"≈" del volumen no es decorativo**:
+  - `formato.js` — `fmtPeso`, `fmtVolumen` y `fmtDuracion`. El **"≈" del volumen no es decorativo**:
     aparece solo cuando alguna serie tuvo que usar las reps de la rutina en vez de unas
     anotadas. No lo pongas a mano en la UI; sale de aquí.
   - `almacen.js` — **la única capa que sabe cómo está guardado el entrenamiento.** Habla en
@@ -105,7 +105,11 @@ La app estaba en un solo archivo y se componentizó. Dónde vive cada cosa:
 Esquema **versionado** (`gym_schema_version`); las migraciones corren en cadena al arrancar
 (`utils/migraciones.js`, invocado desde `main.jsx`). Ver el detalle en el [README](README.md).
 
-- `gym_rutina` — objeto por día `{ label, color, ejercicios: [{ id, nombre, series, reps, catalogoId? }] }`.
+- `gym_rutina` — objeto por día `{ label, color, ejercicios: [{ id, nombre, series, reps, calentamiento?, catalogoId? }] }`.
+  `calentamiento` (opcional, entero) = cuántas de las PRIMERAS series son de calentamiento.
+  Es propiedad de la rutina y no de cada día, para no pedir un toque más durante el entreno.
+  No suman volumen ni entran en el 1RM; sí cuentan para el progreso del día (hay que hacerlas)
+  y **no afectan a récords ni sparklines**, porque el máximo lo pone la serie de trabajo.
   `id` (`ej_…`) es **estable** (no se pierde el historial al renombrar/mover). `catalogoId`
   (opcional) vincula el ejercicio al catálogo para ver su GIF/instrucciones.
 - `gym_registros` — mapa plano, **por id inmutable** (fuente de verdad del entrenamiento):
@@ -114,7 +118,13 @@ Esquema **versionado** (`gym_schema_version`); las migraciones corren en cadena 
   - `${semana}_${ejId}_${serie}_reps`  → string (repeticiones REALES). Solo existe si
     difieren de las de la rutina: su **ausencia significa "hice las que tocaban"**. Por eso
     el historial anterior sigue siendo válido y su volumen es **estimado**.
+  - `${semana}_${ejId}_${serie}_rir`   → string "0"–"10" (repeticiones en reserva).
+    **El "0" es un valor válido** (llegaste al fallo), así que no vale la validación de
+    `reps`, que descarta el cero. Solo se anota si la usuaria activa `gym_rir`.
   - `${semana}_${dia}_nota` → string  (las notas siguen siendo por día)
+  - `${semana}_${dia}_inicio` / `_fin` → epoch ms como string. Duración de la sesión.
+    **Solo se escriben cuando de verdad estás entrenando** (semana actual y día de hoy):
+    rellenar un día pasado no debe fabricar una duración.
   - `semana` es la clave del lunes en ISO (`YYYY-MM-DD`), calendario **local**.
 - `gym_data_v3` — **modelo de sesiones** `{ sesiones, series }` (`utils/sesiones.js`). En la Fase 1
   es una **vista derivada** de `(rutina, registros)`: `GymContext` la re-materializa y persiste en
@@ -123,7 +133,7 @@ Esquema **versionado** (`gym_schema_version`); las migraciones corren en cadena 
   5,5× el historial plano y con dos años de datos la app se pasaba de la cuota de `localStorage`.
   La CLAVE sigue llamándose `gym_data_v3`; lo que se versiona dentro es el FORMATO.
 - `gym_theme` (`"dark"`|`"light"`), `gym_timer_auto` y `gym_sonido` (`true`/`false`), `gym_onboarded`,
-  `gym_nombre`.
+  `gym_nombre`, `gym_rir` (anotar RIR; **apagado por defecto**, se activa en el editor).
 - Respaldos/diagnóstico: `gym_backup_v1`, `gym_backup_v2`, `gym_backup_pre_import`,
   `gym_migracion_error`, `gym_error_ultimo`.
 

@@ -24,18 +24,23 @@ y es idempotente (el gate de versión corta si ya está al día).
 
 ### Claves de `localStorage`
 
-- `gym_rutina` — rutina por día: `{ [DIA]: { label, color, ejercicios: [{ id, nombre, series, reps, catalogoId? }] } }`.
+- `gym_rutina` — rutina por día: `{ [DIA]: { label, color, ejercicios: [{ id, nombre, series, reps, calentamiento?, catalogoId? }] } }`.
+  `calentamiento` = cuántas de las primeras series lo son; no suman volumen ni 1RM.
   El `id` (`ej_…`) es **estable**: renombrar o mover un ejercicio no rompe su historial.
 - `gym_registros` — **historial plano** (fuente de verdad del entrenamiento):
   - `${semana}_${ejId}_${serie}_check` → `true`
   - `${semana}_${ejId}_${serie}_peso` → string (kg)
   - `${semana}_${ejId}_${serie}_reps` → string (repeticiones reales; **ausente = las de la
     rutina**, que es lo que hace que el volumen de antes sea estimado)
+  - `${semana}_${ejId}_${serie}_rir` → string "0"–"10" (repeticiones en reserva; **el 0 es
+    válido**, significa al fallo). Solo si se activa `gym_rir`.
   - `${semana}_${dia}_nota` → string
+  - `${semana}_${dia}_inicio` / `_fin` → epoch ms (duración de la sesión; solo se escriben
+    entrenando de verdad, no al rellenar días pasados)
   - `semana` = lunes ISO (`YYYY-MM-DD`), calendario **local**. Usa `claveRegistro`/`claveNota` de
     [`src/utils/registros.js`](src/utils/registros.js) para no romper el formato.
 - `gym_data_v3` — **modelo de sesiones** (ver abajo).
-- Preferencias: `gym_theme`, `gym_timer_auto`, `gym_sonido`, `gym_onboarded`, `gym_nombre`.
+- Preferencias: `gym_theme`, `gym_timer_auto`, `gym_sonido`, `gym_onboarded`, `gym_nombre`, `gym_rir`.
 - Respaldos/diagnóstico: `gym_backup_v1`, `gym_backup_v2`, `gym_backup_pre_import`,
   `gym_migracion_error`, `gym_error_ultimo`, `<clave>_corrupto`.
 

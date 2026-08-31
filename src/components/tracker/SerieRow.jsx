@@ -2,10 +2,12 @@ import { useCallback } from "react";
 import { useGym } from "../../context/GymContext.jsx";
 import { useCampoDiferido } from "../../hooks/useCampoDiferido.js";
 import { textoColor } from "../../utils/color.js";
+import { esCalentamiento } from "../../utils/almacen.js";
 
 export default function SerieRow({ ej, totalSeries, serie, ejIdx, color }) {
   const {
     serieHecha, getPeso, getPesoAnterior, getReps, setReps,
+    getRir, setRir, rirActivo,
     toggleSerie, ajustarPeso, setPeso, propagarPeso, tema,
   } = useGym();
 
@@ -13,6 +15,7 @@ export default function SerieRow({ ej, totalSeries, serie, ejIdx, color }) {
   const peso = getPeso(ej.id, serie);
   const pesoAnt = getPesoAnterior(ej.id, serie);
   const cTxt = textoColor(color, tema);
+  const calentamiento = esCalentamiento(ej, serie);
   // Reps anotadas. Vacío significa "hice las que marca la rutina", así que el objetivo
   // va de placeholder: solo se teclea aquí cuando el día se salió del plan.
   const reps = getReps(ej.id, serie);
@@ -28,6 +31,14 @@ export default function SerieRow({ ej, totalSeries, serie, ejIdx, color }) {
     useCallback((v) => setReps(ej.id, serie, v), [setReps, ej.id, serie])
   );
 
+  // RIR: va en la fila de ayuda, no en la principal — esa ya ocupa los 300 px
+  // disponibles en un móvil de 390 y no cabe un control más.
+  const rir = getRir(ej.id, serie);
+  const campoRir = useCampoDiferido(
+    rir === null ? "" : String(rir),
+    useCallback((v) => setRir(ej.id, serie, v), [setRir, ej.id, serie])
+  );
+
   const mostrarTodas = peso && serie === 0 && totalSeries > 1;
   const mostrarPrev = !peso && pesoAnt;
 
@@ -36,11 +47,16 @@ export default function SerieRow({ ej, totalSeries, serie, ejIdx, color }) {
       {/* Controles principales — fila fija, nunca envuelve */}
       <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
         <button
-          className={"serie-circle" + (hecha ? " hecha" : "")}
+          className={"serie-circle" + (hecha ? " hecha" : "") + (calentamiento ? " calentamiento" : "")}
           onClick={() => toggleSerie(ej.id, totalSeries, serie, ejIdx)}
-          aria-label={`Serie ${serie + 1}, ${hecha ? "completada" : "pendiente"}`}
+          aria-label={`Serie ${serie + 1}${calentamiento ? " (calentamiento)" : ""}, ${hecha ? "completada" : "pendiente"}`}
           aria-pressed={hecha}
-          style={{
+          title={calentamiento ? "Calentamiento: no cuenta como volumen de trabajo" : undefined}
+          style={calentamiento ? {
+            color: hecha ? "var(--on-accent)" : "var(--text-3)",
+            background: hecha ? "var(--text-faint)" : "transparent",
+            borderColor: "var(--text-faint)",
+          } : {
             color: hecha ? "var(--on-accent)" : cTxt,
             background: hecha ? color : "transparent",
             borderColor: color,
@@ -72,8 +88,23 @@ export default function SerieRow({ ej, totalSeries, serie, ejIdx, color }) {
       </div>
 
       {/* Fila de ayuda — alineada bajo el peso, solo cuando aplica */}
-      {(mostrarTodas || mostrarPrev) && (
-        <div style={{ display: "flex", gap: 8, paddingLeft: 54 }}>
+      {(mostrarTodas || mostrarPrev || rirActivo) && (
+        <div style={{ display: "flex", gap: 8, paddingLeft: 54, alignItems: "center" }}>
+          {rirActivo && (
+            <span className="rir-campo">
+              <span className="rir-etiqueta">RIR</span>
+              <input
+                className={"rir-input" + (rir !== null ? " anotado" : "")}
+                type="text" inputMode="numeric" placeholder="–"
+                value={campoRir.valor}
+                onChange={(e) => campoRir.alEscribir(e.target.value.replace(/\D/g, "").slice(0, 2))}
+                onBlur={campoRir.alSalir}
+                onFocus={(e) => e.target.select()}
+                aria-label={`Repeticiones en reserva de la serie ${serie + 1}`}
+                title="Repeticiones en reserva: cuántas más podrías haber hecho (0 = al fallo)"
+              />
+            </span>
+          )}
           {mostrarTodas && (
             <button
               className="chip-btn"

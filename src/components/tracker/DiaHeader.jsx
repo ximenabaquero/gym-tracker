@@ -2,7 +2,7 @@ import { useGym } from "../../context/GymContext.jsx";
 import { textoColor } from "../../utils/color.js";
 
 export default function DiaHeader() {
-  const { rutina, diaActivo, progresoDia, volumenDia, tema, timer, iniciarTimer, timerDuracion } = useGym();
+  const { rutina, diaActivo, progresoDia, volumenDia, tema, hayDescanso, iniciarTimer, timerDuracion } = useGym();
   const diaData = rutina[diaActivo];
   const prog = progresoDia(diaActivo);
   const vol = volumenDia(diaActivo);
@@ -38,7 +38,7 @@ export default function DiaHeader() {
             ≈ {vol.toLocaleString("es")} kg movidos
           </p>
         ) : <span />}
-        {esEntreno && !timer && (
+        {esEntreno && !hayDescanso && (
           <button
             className="chip-btn"
             onClick={() => iniciarTimer(timerDuracion)}

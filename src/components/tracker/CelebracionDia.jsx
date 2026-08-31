@@ -2,14 +2,17 @@ import { useGym } from "../../context/GymContext.jsx";
 import { textoColor } from "../../utils/color.js";
 
 export default function CelebracionDia() {
-  const { rutina, diaActivo, progresoDia, volumenDia, streak, compartir, tema } = useGym();
+  const { rutina, diaActivo, progresoDia, volumenDia, streak, compartir, tema, recordDeSemana } = useGym();
   const diaData = rutina[diaActivo];
   const cTxt = textoColor(diaData?.color, tema);
   const prog = progresoDia(diaActivo);
   const vol = volumenDia(diaActivo);
 
-  const completo = prog && prog.pct === 100 && diaData?.ejercicios.length > 0;
+  const completo = prog && prog.pct === 100 && diaData?.ejercicios?.length > 0;
   if (!completo) return null;
+
+  // Récords batidos en los ejercicios de este día.
+  const records = diaData.ejercicios.filter((e) => recordDeSemana(e.id));
 
   return (
     <div className="celeb" style={{
@@ -25,6 +28,15 @@ export default function CelebracionDia() {
         {vol ? `${vol.toLocaleString("es")} kg movidos` : "Buen trabajo"}
         {streak > 0 ? `  ·  🔥 ${streak} ${streak === 1 ? "semana" : "semanas"}` : ""}
       </p>
+      {records.length > 0 && (
+        <p style={{ marginTop: 10 }}>
+          <span className="pr-badge nuevo" style={{ fontSize: 12, padding: "4px 10px" }}>
+            🏆 {records.length === 1
+              ? `récord en ${records[0].nombre}`
+              : `${records.length} récords nuevos`}
+          </span>
+        </p>
+      )}
       <button
         onClick={compartir}
         style={{

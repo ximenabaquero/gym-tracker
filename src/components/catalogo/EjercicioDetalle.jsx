@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { createPortal } from "react-dom";
 import { useCatalogo, useDetalleCatalogo } from "../../hooks/useCatalogo.js";
+import { useOverlay } from "../../hooks/useOverlay.js";
 import { ATRIBUCION } from "../../constants/catalogo.js";
 import { urlGif, urlImagen, musculoES, equipoES, grupoES, nombreES } from "../../utils/catalogo.js";
 import styles from "./EjercicioDetalle.module.css";
@@ -36,18 +37,19 @@ export default function EjercicioDetalle({ ejercicio, catalogoId, onClose, onUsa
   const { lista, cargando, error, reintentar } = useCatalogo();
   const ej = ejercicio || (lista && lista.find((e) => e.id === catalogoId)) || null;
   const detalle = useDetalleCatalogo(ej?.id);
-
-  useEffect(() => {
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.body.style.overflow = prev;
-    };
-  }, []);
+  // Escape, botón atrás de Android, foco atrapado y scroll del fondo bloqueado.
+  const overlayRef = useOverlay(onClose);
 
   // Portal al div raíz del tema (ver nota en CatalogoModal).
   return createPortal(
-    <div className={styles.overlay}>
+    <div
+      ref={overlayRef}
+      className={styles.overlay}
+      role="dialog"
+      aria-modal="true"
+      aria-label={ej ? `Cómo hacer ${nombreES(ej)}` : "Detalle del ejercicio"}
+      tabIndex={-1}
+    >
       <div className={styles.header}>
         <button className="icon-btn" onClick={onClose} aria-label="Volver">←</button>
         <div style={{ flex: 1, minWidth: 0 }}>

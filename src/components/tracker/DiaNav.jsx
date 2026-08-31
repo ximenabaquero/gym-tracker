@@ -9,7 +9,7 @@ export default function DiaNav() {
   // Auto-scroll al día de hoy al abrir.
   useEffect(() => {
     hoyBtnRef.current?.scrollIntoView({ inline: "center", behavior: "smooth", block: "nearest" });
-  }, []);
+  }, [hoyBtnRef]);
 
   return (
     <div style={{ display: "flex", gap: 8, padding: "16px 24px", overflowX: "auto", borderBottom: "1px solid var(--border)" }}>

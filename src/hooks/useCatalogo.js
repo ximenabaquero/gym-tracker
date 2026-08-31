@@ -54,7 +54,6 @@ export function useCatalogo() {
   useEffect(() => {
     if (_indice) return;
     let vivo = true;
-    setError(null);
     cargarIndice()
       .then((l) => vivo && setLista(l))
       .catch((e) => vivo && setError(e));
@@ -67,7 +66,7 @@ export function useCatalogo() {
     lista,
     cargando: !lista && !error,
     error,
-    reintentar: () => setIntento((n) => n + 1),
+    reintentar: () => { setError(null); setIntento((n) => n + 1); },
   };
 }
 

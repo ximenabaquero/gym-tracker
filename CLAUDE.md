@@ -9,34 +9,72 @@ diseño **mobile-first** (se instala como app), con tema claro/oscuro.
 - `npm run build` — build de producción (incluye PWA/service worker).
 - `npm run preview` — sirve el build.
 - `npm run build-catalogo` — regenera `public/catalogo-indice.v2.json` y `catalogo-detalles.v2.json` desde el dataset.
-- `npm test` — tests unitarios (Vitest; hoy cubren `utils/catalogo.js`).
+- `npm run build-fuentes` — re-descarga DM Sans y Space Mono a `public/fonts/` y regenera `src/styles/fuentes.css`.
+- `npm test` — tests unitarios (Vitest: `catalogo`, `fecha`, `registros`, `sesiones`,
+  `migraciones`, `color`, `respaldo`).
+- `npm run lint` — ESLint (config plana en `eslint.config.js`). Lo importante son las
+  reglas de `react-hooks`; debe quedar en cero.
+- `npm run generate-icons` — regenera los PNG del PWA desde `public/icon.svg`.
 
 ## Arquitectura (`src/`)
 
 La app estaba en un solo archivo y se componentizó. Dónde vive cada cosa:
 
-- **`App.jsx`** — monta `GymProvider` y elige la vista según `vista` (`tracker` | `historial` | `progreso` | `editor`). La vista `progreso` se carga con `lazy()` (supabase-js va en chunk aparte).
+- **`App.jsx`** — monta `ErrorBoundary` > `GymProvider` y elige la vista según `vista` (`tracker` | `historial` | `progreso` | `editor`). La vista `progreso` se carga con `lazy()` (supabase-js va en chunk aparte).
 - **`context/GymContext.jsx`** — estado global + toda la lógica de negocio. Los componentes
   consumen `useGym()` en vez de recibir props. Aquí están: `rutina`, `registros`, `semana`,
-  `diaActivo`, pesos/series/notas, timer, toast, streak y las acciones (`toggleSerie`,
+  `diaActivo`, pesos/series/notas, toast, streak y las acciones (`toggleSerie`,
   `guardarRutina`, `compartir`, etc.).
+  Expone **dos** contextos desde un solo provider: `useGym()` (datos y acciones) y
+  `useDescanso()` (la cuenta atrás del timer). Están separados porque el timer tickea 4
+  veces por segundo y, junto, re-renderizaba el árbol entero durante cada descanso. Quien
+  solo necesita saber si hay un descanso abierto usa `hayDescanso` (booleano, en `useGym`).
+  El valor del contexto va memoizado y las acciones son `useCallback`: **si añades algo al
+  contexto, memoízalo también** o la optimización se pierde.
 - **`constants/`** — `rutina.js` (RUTINA_DEFAULT, DIAS, COLORES_PRESET) y `layout.js` (TABBAR_H).
 - **`utils/`** — lógica **pura** y testeable, sin React:
   - `fecha.js` — semana actual (empieza lunes), días, semanas anteriores.
-  - `registros.js` — claves de `registros`, progreso, 1RM (Epley), volumen, streak.
-  - `resumen.js` — texto del resumen semanal + compartir.
-- **`hooks/`** — `useLocalStorage`, `useTimer` (descanso), `useToast`, `useCatalogo` (catálogo de ejercicios, cache en memoria).
+  - `registros.js` — claves de `registros`, progreso, 1RM (Epley), volumen, streak,
+    `indexarMaxPesos` (índice `{semana → {ejId → maxPeso}}` en **una** pasada; el historial
+    lo memoiza por `registros`, no lo llames por ejercicio dentro de un bucle).
+  - `records.js` — récords personales (PR). El récord es el **mejor peso** de cada
+    ejercicio, calculado sobre el índice de `indexarMaxPesos`, el mismo que alimenta las
+    sparklines: así el "85 kg max" de una barra y su récord nunca se contradicen. Eso
+    implica contar cualquier serie con peso anotado, marcada o no (el criterio que la app
+    ya mostraba). Va por `ejId`, así que renombrar o mover el ejercicio conserva su récord;
+    igualar la marca **no** es récord, y la primera vez que se registra un ejercicio tampoco.
+  - `compacto.js` — serialización **compacta** de `gym_data_v3` (formato v4). El modelo en
+    memoria NO cambia: solo los bytes que se escriben. `expandirDoc(comprimirDoc(doc))`
+    devuelve el documento idéntico, y `leerDoc` acepta también el formato verboso anterior.
+  - `progresion.js` — progresión completa de UN ejercicio (`progresionEjercicio`), para el
+    detalle que se abre desde el historial. Filtra por `ejId` en una pasada, bajo demanda:
+    no es para llamarlo dentro de una lista (para eso está `indexarMaxPesos`).
+  - `resumen.js` — texto del resumen semanal + compartir (incluye los récords de la semana).
+- **`hooks/`** — `useLocalStorage`, `useTimer` (descanso), `useToast`, `useCatalogo` (catálogo de
+  ejercicios, cache en memoria), `useOverlay` (Escape + botón atrás de Android + foco atrapado
+  + scroll bloqueado; lo usan los modales a pantalla completa).
 - **`components/`**
-  - `layout/` — `Header`, `TabBar`, `Toast`, `TimerPanel`.
+  - `layout/` — `Header`, `TabBar`, `Toast`, `TimerPanel`, `ErrorBoundary`.
+    El `ErrorBoundary` envuelve a `GymProvider` en `App.jsx` (para cubrir también los
+    fallos del provider) y **no usa `useGym()` a propósito**: lee `localStorage` directo,
+    así puede descargar un respaldo de emergencia aunque lo roto sea el estado. Deja el
+    error en `gym_error_ultimo`.
   - `tracker/` — vista "Hoy": `TrackerView` → `DiaNav`, `DiaHeader`, `CelebracionDia`,
     `EjercicioCard` → `SerieRow`, `NotasDia`, `ResumenSemanal`.
-  - `historial/` — `HistorialView` + `Sparkline`.
+  - `historial/` — `HistorialView` + `Sparkline` + `EjercicioHistorial` (detalle a pantalla
+    completa de un ejercicio, **sin el tope de 8 semanas** de la vista principal; se abre
+    tocando una fila de progresión o de récord y se carga con `lazy()`).
   - `progreso/` — `ProgresoView` (fotos de progreso semanales en Supabase) + `Comparador`.
   - `editor/` — `RutinaEditor` → `DiaSelector`, `EjercicioEditForm`.
   - `catalogo/` — `CatalogoModal` (buscador/explorador de ejercicios) y `EjercicioDetalle`
     (GIF + instrucciones). Se cargan con `lazy()`; se renderizan por portal a `#app-root`.
 
 ## Estilos
+- **`styles/fuentes.css`** — **generado** por `npm run build-fuentes`, no editar a mano.
+  `@font-face` de DM Sans y Space Mono **auto-hospedadas** en `public/fonts/` (SIL OFL,
+  subconjuntos latin y latin-ext). No volver a un `@import` de fonts.googleapis.com: dejaba
+  la PWA sin fuentes offline y añadía una cascada bloqueante. Entran al precache del SW por
+  el `globPatterns` de woff2, y `index.html` precarga los dos del primer pintado.
 - **`styles/theme.css`** — variables de tema (`.theme-dark` / `.theme-light`), keyframes y
   clases globales reutilizables (`.serie-circle`, `.ejercicio-card`, `.peso-input`, `.icon-btn`,
   `.chip-btn`, etc.). Se importa una vez en `App.jsx`.
@@ -61,9 +99,13 @@ Esquema **versionado** (`gym_schema_version`); las migraciones corren en cadena 
 - `gym_data_v3` — **modelo de sesiones** `{ sesiones, series }` (`utils/sesiones.js`). En la Fase 1
   es una **vista derivada** de `(rutina, registros)`: `GymContext` la re-materializa y persiste en
   cada carga; el tracker sigue escribiendo en `gym_registros`. Fase 2 invertirá esto.
+  Se guarda en **formato compacto** (`utils/compacto.js`, campo `v: 4`): el modelo verboso ocupaba
+  5,5× el historial plano y con dos años de datos la app se pasaba de la cuota de `localStorage`.
+  La CLAVE sigue llamándose `gym_data_v3`; lo que se versiona dentro es el FORMATO.
 - `gym_theme` (`"dark"`|`"light"`), `gym_timer_auto` y `gym_sonido` (`true`/`false`), `gym_onboarded`,
   `gym_nombre`.
-- Respaldos: `gym_backup_v1`, `gym_backup_v2`, `gym_backup_pre_import`, `gym_migracion_error`.
+- Respaldos/diagnóstico: `gym_backup_v1`, `gym_backup_v2`, `gym_backup_pre_import`,
+  `gym_migracion_error`, `gym_error_ultimo`.
 
 Usa siempre `claveRegistro(semana, ejId, serie, tipo)` / `claveNota(semana, dia)` de
 `utils/registros.js` para no romper el formato de las claves.
@@ -125,6 +167,14 @@ icono 📖 del Header. `RUTINA_DEFAULT` y las `PLANTILLAS` de onboarding ya vien
   `hooks/useCatalogo.js` (caches a nivel de módulo, un fetch por archivo y sesión).
 - **Offline**: `runtimeCaching` en `vite.config.js` — JSONs `StaleWhileRevalidate` (patrón
   `catalogo-*.v*.json`), media `CacheFirst` (150 entradas máx). Fuera del precache a propósito.
+
+## Iconos del PWA
+
+`npm run generate-icons` genera los PNG desde `public/icon.svg` con `@resvg/resvg-js`.
+El **maskable es un archivo aparte** (`maskable-icon-512x512.png`): Android recorta el
+icono con su propia máscara, así que necesita fondo **opaco** y el contenido dentro del
+80% central. El icono normal sí puede ser transparente y usar todo el lienzo — declarar
+un mismo PNG transparente como `any maskable` dejaba el icono recortado en el móvil.
 
 ## Convenciones
 - La UI se escribe en español.

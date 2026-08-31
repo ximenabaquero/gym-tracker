@@ -21,16 +21,36 @@ export function fmtPeso(n) {
   return String(v);
 }
 
-export function getMaxPeso(registros, weekKey, ejId) {
-  let max = null;
-  const prefijo = `${weekKey}_${ejId}_`;
-  for (const [key, val] of Object.entries(registros)) {
-    if (key.startsWith(prefijo) && key.endsWith("_peso")) {
-      const num = parseFloat(val);
-      if (!isNaN(num) && (max === null || num > max)) max = num;
-    }
+// Índice de pesos máximos: UNA sola pasada sobre `registros` que devuelve
+// `{ [semana]: { [ejId]: maxPeso } }`. Sustituye a un getMaxPeso(semana, ejId) que
+// recorría todo el mapa en cada llamada: el historial pide 8 semanas × N ejercicios,
+// así que el coste pasaba a ser cuadrático (segundos de bloqueo con meses de datos).
+// Quien lo use debe memoizarlo por `registros` (ver HistorialView).
+//
+// La clave es `${semana}_${ejId}_${serie}_peso` y el ejId lleva "_" dentro
+// (`ej_a1b2c3d4`), por eso se parsea con regex y no con split.
+const RE_PESO = /^(\d{4}-\d{2}-\d{2})_(.+)_(\d+)_peso$/;
+
+export function indexarMaxPesos(registros) {
+  const porSemana = {};
+  for (const key in registros) {
+    if (!key.endsWith("_peso")) continue;
+    const m = RE_PESO.exec(key);
+    if (!m) continue;
+    const num = parseFloat(registros[key]);
+    if (isNaN(num)) continue;
+    const [, semana, ejId] = m;
+    const deSemana = porSemana[semana] || (porSemana[semana] = {});
+    const actual = deSemana[ejId];
+    if (actual === undefined || num > actual) deSemana[ejId] = num;
   }
-  return max;
+  return porSemana;
+}
+
+// Lectura cómoda del índice: null cuando no hay registro (igual que antes).
+export function maxPesoDe(indice, weekKey, ejId) {
+  const v = indice[weekKey]?.[ejId];
+  return v === undefined ? null : v;
 }
 
 export function progresoDia(registros, semana, dia, rutina) {

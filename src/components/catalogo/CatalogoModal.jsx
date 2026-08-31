@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { useCatalogo } from "../../hooks/useCatalogo.js";
+import { useOverlay } from "../../hooks/useOverlay.js";
 import { GRUPOS_ES, EQUIPO_ES } from "../../constants/catalogo.js";
 import { filtrarCatalogo, urlImagen, musculoES, equipoES, nombreES } from "../../utils/catalogo.js";
 import EjercicioDetalle from "./EjercicioDetalle.jsx";
@@ -23,31 +24,34 @@ export default function CatalogoModal({ modo = "explorar", onSelect, onClose, te
   const [grupo, setGrupo] = useState("");
   const [equipo, setEquipo] = useState("");
   const [detalle, setDetalle] = useState(null);
-  const [maxVisibles, setMaxVisibles] = useState(PAGINA);
+  // Escape, botón atrás de Android, foco atrapado y scroll del fondo bloqueado.
+  const overlayRef = useOverlay(onClose);
 
-  // Bloquea el scroll del fondo mientras el modal está abierto.
-  useEffect(() => {
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.body.style.overflow = prev;
-    };
-  }, []);
+  // La paginación se guarda JUNTO al filtro al que pertenece: al cambiar la búsqueda
+  // vuelve sola a la primera página, sin un efecto que provoque un render de más (ni
+  // un instante mostrando "cargar más" heredado de la búsqueda anterior).
+  const claveFiltro = JSON.stringify([texto, grupo, equipo]);
+  const [pagina, setPagina] = useState({ clave: claveFiltro, max: PAGINA });
+  const maxVisibles = pagina.clave === claveFiltro ? pagina.max : PAGINA;
+  const verMas = () => setPagina({ clave: claveFiltro, max: maxVisibles + PAGINA });
 
   const resultados = useMemo(
     () => (lista ? filtrarCatalogo(lista, { texto, grupo, equipo }) : []),
     [lista, texto, grupo, equipo]
   );
-  // Al cambiar búsqueda/filtros se vuelve a la primera página.
-  useEffect(() => {
-    setMaxVisibles(PAGINA);
-  }, [texto, grupo, equipo]);
   const visibles = resultados.slice(0, maxVisibles);
 
   // Portal al div raíz del tema: escapa de los stacking contexts de Header/cards
   // (si no, la TabBar se dibuja encima) sin perder las variables CSS del tema.
   return createPortal(
-    <div className={styles.overlay}>
+    <div
+      ref={overlayRef}
+      className={styles.overlay}
+      role="dialog"
+      aria-modal="true"
+      aria-label={modo === "seleccionar" ? "Elegir ejercicio del catálogo" : "Catálogo de ejercicios"}
+      tabIndex={-1}
+    >
       <div className={styles.header}>
         <p className={styles.titulo}>{modo === "seleccionar" ? "Elegir ejercicio" : "Catálogo"}</p>
         <button className="icon-btn" onClick={onClose} aria-label="Cerrar catálogo">✕</button>
@@ -107,46 +111,35 @@ export default function CatalogoModal({ modo = "explorar", onSelect, onClose, te
         )}
         {lista && visibles.length === 0 && <p className={styles.estado}>Sin resultados. Prueba otro término o quita filtros.</p>}
         {visibles.map((ej) => (
-          <button
-            key={ej.id}
-            className={styles.fila}
-            onClick={() => (modo === "seleccionar" ? onSelect?.(ej) : setDetalle(ej))}
-          >
-            <Thumb ej={ej} />
-            <div style={{ minWidth: 0, flex: 1 }}>
-              <p className={styles.filaNombre}>{nombreES(ej)}</p>
-              <p className={styles.filaSub}>
-                {ej.nameEs ? `${ej.name} · ` : ""}{musculoES(ej.target)} · {equipoES(ej.equipment)}
-              </p>
-            </div>
+          <div key={ej.id} className={styles.fila}>
+            <button
+              className={styles.filaBtn}
+              onClick={() => (modo === "seleccionar" ? onSelect?.(ej) : setDetalle(ej))}
+            >
+              <Thumb ej={ej} />
+              <span className={styles.filaTexto}>
+                <span className={styles.filaNombre}>{nombreES(ej)}</span>
+                <span className={styles.filaSub}>
+                  {ej.nameEs ? `${ej.name} · ` : ""}{musculoES(ej.target)} · {equipoES(ej.equipment)}
+                </span>
+              </span>
+            </button>
             {modo === "seleccionar" && (
-              <span
+              <button
                 className="icon-btn"
-                role="button"
-                tabIndex={0}
-                aria-label={`Ver detalle de ${ej.name}`}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setDetalle(ej);
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" || e.key === " ") {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    setDetalle(ej);
-                  }
-                }}
+                aria-label={`Ver detalle de ${nombreES(ej)}`}
+                onClick={() => setDetalle(ej)}
               >
                 ⓘ
-              </span>
+              </button>
             )}
-          </button>
+          </div>
         ))}
         {resultados.length > maxVisibles && (
           <button
             className="chip-btn"
             style={{ margin: "8px auto 0", padding: "10px 18px", color: "var(--text-2)" }}
-            onClick={() => setMaxVisibles((m) => m + PAGINA)}
+            onClick={verMas}
           >
             cargar más ({resultados.length - maxVisibles} restantes)
           </button>

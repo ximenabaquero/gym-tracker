@@ -4,6 +4,7 @@ import {
   SCHEMA_VERSION, CLAVE_VERSION, CLAVE_BACKUP_V1, CLAVE_BACKUP_V2,
   CLAVE_DATOS_V3, CLAVE_ERROR_MIGRACION,
 } from "./migraciones.js";
+import { leerDoc, esCompacto, comprimirDoc } from "./compacto.js";
 
 // Rutina v1 mínima (sin ids salvo donde se indique)
 const rutinaV1 = () => ({
@@ -159,7 +160,7 @@ describe("correrMigraciones (runner)", () => {
     correrMigraciones(s);
     expect(s.getItem(CLAVE_VERSION)).toBe(String(SCHEMA_VERSION));
     expect(s.getItem(CLAVE_BACKUP_V1)).toBe(null);
-    expect(JSON.parse(s.getItem(CLAVE_DATOS_V3))).toEqual({
+    expect(leerDoc(JSON.parse(s.getItem(CLAVE_DATOS_V3)))).toEqual({
       sesiones: [], series: [], diagnostico: { clavesNoReconocidas: [], conflictos: [] },
     });
   });
@@ -194,7 +195,7 @@ describe("correrMigraciones (runner)", () => {
     expect(s.getItem(CLAVE_BACKUP_V1)).not.toBe(null); // el backup quedó
   });
 
-  it("cadena completa v1 → v3: versiona a 3 y siembra sesiones", () => {
+  it("cadena completa v1 → v4: versiona al día y siembra sesiones ya compactas", () => {
     const s = storageFalso({
       gym_rutina: JSON.stringify(rutinaV1()),
       gym_registros: JSON.stringify({
@@ -203,10 +204,11 @@ describe("correrMigraciones (runner)", () => {
       }),
     });
     correrMigraciones(s);
-    expect(s.getItem(CLAVE_VERSION)).toBe("3");
+    expect(s.getItem(CLAVE_VERSION)).toBe("4");
     expect(s.getItem(CLAVE_BACKUP_V1)).not.toBe(null);
     expect(s.getItem(CLAVE_BACKUP_V2)).not.toBe(null);
-    const datos = JSON.parse(s.getItem(CLAVE_DATOS_V3));
+    expect(esCompacto(JSON.parse(s.getItem(CLAVE_DATOS_V3)))).toBe(true);
+    const datos = leerDoc(JSON.parse(s.getItem(CLAVE_DATOS_V3)));
     expect(datos.sesiones).toHaveLength(1);
     expect(datos.series).toHaveLength(1);
     expect(datos.series[0].weightKg).toBe(60);
@@ -244,8 +246,8 @@ describe("correrMigraciones v2 → v3", () => {
   it("siembra gym_data_v3, respalda v2 y NO re-migra v1", () => {
     const s = storageV2();
     correrMigraciones(s);
-    expect(s.getItem(CLAVE_VERSION)).toBe("3");
-    const datos = JSON.parse(s.getItem(CLAVE_DATOS_V3));
+    expect(s.getItem(CLAVE_VERSION)).toBe("4");
+    const datos = leerDoc(JSON.parse(s.getItem(CLAVE_DATOS_V3)));
     expect(datos.sesiones).toHaveLength(1);
     expect(datos.series).toHaveLength(1);
     const bk = JSON.parse(s.getItem(CLAVE_BACKUP_V2));
@@ -276,5 +278,98 @@ describe("correrMigraciones v2 → v3", () => {
     expect(s.getItem(CLAVE_DATOS_V3)).toBe(null); // rollback no destructivo
     expect(s.getItem(CLAVE_ERROR_MIGRACION)).toContain("v3");
     expect(JSON.parse(s.getItem("gym_registros"))).toEqual(registrosV2); // intacto
+  });
+});
+
+describe("correrMigraciones v3 → v4 (formato compacto)", () => {
+  // Documento v3 en el formato VERBOSO anterior, tal y como quedó guardado.
+  const docVerboso = {
+    sesiones: [{
+      id: "ses_legacy_2026-07-13_MARTES", routineDayId: "MARTES", routineDayLabel: "Lower",
+      weekKey: "2026-07-13", startedAt: null, finishedAt: null, status: "completed",
+      notes: "", legacy: true,
+    }],
+    series: [{
+      id: "set_legacy_2026-07-13_ej_a_0", sessionId: "ses_legacy_2026-07-13_MARTES",
+      routineExerciseId: "ej_a", exerciseNameSnapshot: "Hip Thrust con barra", setNumber: 0,
+      weightKg: 60, reps: null, repsSource: null, targetRepsSnapshot: 8, rir: null,
+      type: "working", completed: true, completedAt: null, orphaned: false, legacy: true,
+    }],
+    diagnostico: { clavesNoReconocidas: [], conflictos: [] },
+  };
+
+  const storageV3 = (doc = docVerboso) => storageFalso({
+    gym_schema_version: "3",
+    gym_rutina: JSON.stringify({ MARTES: { label: "Lower", color: "#f00", ejercicios: [{ id: "ej_a", nombre: "Hip Thrust con barra", series: 1, reps: 8 }] } }),
+    gym_registros: JSON.stringify({ "2026-07-13_ej_a_0_check": true, "2026-07-13_ej_a_0_peso": "60" }),
+    [CLAVE_DATOS_V3]: JSON.stringify(doc),
+  });
+
+  it("compacta el documento y sube la versión a 4", () => {
+    const s = storageV3();
+    correrMigraciones(s);
+    expect(s.getItem(CLAVE_VERSION)).toBe("4");
+    expect(esCompacto(JSON.parse(s.getItem(CLAVE_DATOS_V3)))).toBe(true);
+  });
+
+  it("no pierde NADA: lo guardado se expande al documento original", () => {
+    const s = storageV3();
+    correrMigraciones(s);
+    expect(leerDoc(JSON.parse(s.getItem(CLAVE_DATOS_V3)))).toEqual(docVerboso);
+  });
+
+  it("ocupa bastante menos que antes", () => {
+    const s = storageV3();
+    const antes = s.getItem(CLAVE_DATOS_V3).length;
+    correrMigraciones(s);
+    expect(s.getItem(CLAVE_DATOS_V3).length).toBeLessThan(antes);
+  });
+
+  it("no toca el historial plano ni la rutina", () => {
+    const s = storageV3();
+    const rutina = s.getItem("gym_rutina");
+    const registros = s.getItem("gym_registros");
+    correrMigraciones(s);
+    expect(s.getItem("gym_rutina")).toBe(rutina);
+    expect(s.getItem("gym_registros")).toBe(registros);
+  });
+
+  it("es idempotente: volver a correrla no cambia nada", () => {
+    const s = storageV3();
+    correrMigraciones(s);
+    const tras1 = s.getItem(CLAVE_DATOS_V3);
+    s.setItem(CLAVE_VERSION, "3"); // forzar que lo reintente sobre datos ya compactos
+    correrMigraciones(s);
+    expect(s.getItem(CLAVE_DATOS_V3)).toBe(tras1);
+    expect(s.getItem(CLAVE_VERSION)).toBe("4");
+  });
+
+  it("un documento ya compacto se reconoce y solo se versiona", () => {
+    const s = storageV3(comprimirDoc(docVerboso));
+    const antes = s.getItem(CLAVE_DATOS_V3);
+    correrMigraciones(s);
+    expect(s.getItem(CLAVE_DATOS_V3)).toBe(antes);
+    expect(s.getItem(CLAVE_VERSION)).toBe("4");
+  });
+
+  it("si no se puede escribir: NO versiona y deja el formato anterior legible", () => {
+    const s = storageV3();
+    const original = s.getItem(CLAVE_DATOS_V3);
+    const setItem = s.setItem.bind(s);
+    s.setItem = (k, v) => {
+      if (k === CLAVE_DATOS_V3) throw new Error("cuota llena");
+      return setItem(k, v);
+    };
+    correrMigraciones(s);
+    expect(s.getItem(CLAVE_VERSION)).toBe("3");                 // reintenta en la próxima carga
+    expect(s.getItem(CLAVE_DATOS_V3)).toBe(original);           // intacto
+    expect(leerDoc(JSON.parse(s.getItem(CLAVE_DATOS_V3)))).toEqual(docVerboso); // y sigue leyéndose
+    expect(s.getItem(CLAVE_ERROR_MIGRACION)).toContain("cuota llena");
+  });
+
+  it("instalación fresca ya nace en formato compacto", () => {
+    const s = storageFalso();
+    correrMigraciones(s);
+    expect(esCompacto(JSON.parse(s.getItem(CLAVE_DATOS_V3)))).toBe(true);
   });
 });

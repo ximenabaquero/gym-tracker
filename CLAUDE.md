@@ -62,7 +62,12 @@ La app estaba en un solo archivo y se componentizó. Dónde vive cada cosa:
     detalle que se abre desde el historial. Filtra por `ejId` en una pasada, bajo demanda:
     no es para llamarlo dentro de una lista (para eso está `indexarMaxPesos`).
   - `resumen.js` — texto del resumen semanal + compartir (incluye los récords de la semana).
-- **`hooks/`** — `useLocalStorage`, `useTimer` (descanso), `useToast`, `useCatalogo` (catálogo de
+- **`hooks/`** — `useCampoDiferido` (**los campos de peso, reps y notas se editan en local y
+  solo confirman al salir del campo o tras una pausa**; actualizar el estado global en cada
+  tecla re-renderiza la app entera y recalcula índice, racha y récords — medido, costaba
+  617 ms por pulsación con un año de historial en un móvil de gama media, y ahora 36 ms.
+  Si añades un input que escriba en `registros`, úsalo),
+  `useLocalStorage`, `useTimer` (descanso), `useToast`, `useCatalogo` (catálogo de
   ejercicios, cache en memoria), `useOverlay` (Escape + botón atrás de Android + foco atrapado
   + scroll bloqueado; lo usan los modales a pantalla completa).
 - **`components/`**

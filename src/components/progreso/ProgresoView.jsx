@@ -1,6 +1,6 @@
 import { useState, useRef } from "react";
 import { useGym } from "../../context/GymContext.jsx";
-import { useProgreso } from "../../hooks/useProgreso.js";
+import { useProgreso, POSES } from "../../hooks/useProgreso.js";
 import { getCurrentWeekKey } from "../../utils/fecha.js";
 import Comparador from "./Comparador.jsx";
 
@@ -33,7 +33,7 @@ export default function ProgresoView() {
         Progreso 📸
       </h1>
       <p style={{ fontSize: 14, color: "var(--text-3)", marginBottom: 22 }}>
-        Una foto por semana para ver tu cambio con el tiempo.
+        Frente, perfil y espalda cada semana para ver tu cambio con el tiempo.
       </p>
 
       {!p.configurado ? (
@@ -146,23 +146,26 @@ function Login({ p, mostrarToast }) {
 
 function Galeria({ p, mostrarToast }) {
   const fileRef = useRef(null);
-  const [borrando, setBorrando] = useState(null); // weekKey pendiente de confirmar
+  const [borrando, setBorrando] = useState(null); // archivo pendiente de confirmar
+  const [pose, setPose] = useState(POSES[0].id);
   const semanaActual = getCurrentWeekKey();
-  const fotoDeEstaSemana = p.fotos.find((f) => f.semana === semanaActual);
+  const fotos = p.fotos.filter((f) => f.pose === pose);
+  const fotoDeEstaSemana = fotos.find((f) => f.semana === semanaActual);
+  const poseLabel = POSES.find((x) => x.id === pose).label.toLowerCase();
 
   async function onArchivo(e) {
     const file = e.target.files?.[0];
     if (!file) return;
     try {
-      await p.subirFoto(file, semanaActual);
-      mostrarToast(fotoDeEstaSemana ? "Foto de esta semana actualizada ✓" : "¡Foto guardada! 📸");
+      await p.subirFoto(file, semanaActual, pose);
+      mostrarToast(fotoDeEstaSemana ? `Foto de ${poseLabel} actualizada ✓` : "¡Foto guardada! 📸");
     } catch (err) { mostrarToast(err.message); }
     finally { e.target.value = ""; }
   }
 
-  async function confirmarBorrar(semana) {
+  async function confirmarBorrar(archivo) {
     try {
-      await p.borrarFoto(semana);
+      await p.borrarFoto(archivo);
       setBorrando(null);
       mostrarToast("Foto eliminada");
     } catch (err) { mostrarToast(err.message); }
@@ -170,13 +173,36 @@ function Galeria({ p, mostrarToast }) {
 
   return (
     <>
+      {/* Pose: cada una tiene su línea de tiempo y su comparador */}
+      <div role="tablist" aria-label="Pose" style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 8, marginBottom: 12 }}>
+        {POSES.map((x) => {
+          const activa = x.id === pose;
+          const hecha = p.fotos.some((f) => f.pose === x.id && f.semana === semanaActual);
+          return (
+            <button
+              key={x.id} role="tab" aria-selected={activa}
+              onClick={() => { setPose(x.id); setBorrando(null); }}
+              style={{
+                minHeight: 44, borderRadius: 12, cursor: "pointer",
+                fontSize: 14, fontWeight: 700, fontFamily: "'DM Sans', sans-serif",
+                background: activa ? "var(--surface-hi)" : "transparent",
+                border: activa ? "1px solid var(--border-hi)" : "1px solid var(--border)",
+                color: activa ? "var(--text-1)" : "var(--text-3)",
+              }}
+            >
+              {x.label}{hecha && <span style={{ color: "var(--pos)" }}> ✓</span>}
+            </button>
+          );
+        })}
+      </div>
+
       {/* Subir la foto de esta semana */}
       <button
         onClick={() => fileRef.current?.click()}
         disabled={p.subiendo}
         style={{ ...btnPrimario, opacity: p.subiendo ? 0.6 : 1, marginBottom: 20 }}
       >
-        {p.subiendo ? "Subiendo…" : fotoDeEstaSemana ? "📸 Reemplazar la foto de esta semana" : "📸 Foto de esta semana"}
+        {p.subiendo ? "Subiendo…" : fotoDeEstaSemana ? `📸 Reemplazar ${poseLabel} de esta semana` : `📸 Foto de ${poseLabel} de esta semana`}
       </button>
       <input
         ref={fileRef} type="file" accept="image/*" capture="environment"
@@ -186,24 +212,24 @@ function Galeria({ p, mostrarToast }) {
       {/* Línea de tiempo */}
       {p.cargando && p.fotos.length === 0 ? (
         <p style={{ fontSize: 13, color: "var(--text-3)", textAlign: "center", padding: 20 }}>Cargando…</p>
-      ) : p.fotos.length === 0 ? (
+      ) : fotos.length === 0 ? (
         <div style={{ ...card, textAlign: "center", padding: "36px 20px" }}>
           <div style={{ fontSize: 44, marginBottom: 10 }}>🌱</div>
           <p style={{ fontSize: 14, color: "var(--text-2)", lineHeight: 1.6 }}>
-            Aún no hay fotos. Sube la primera esta semana<br />y en un mes verás el cambio.
+            Aún no hay fotos de {poseLabel}. Sube la primera esta semana<br />y en un mes verás el cambio.
           </p>
         </div>
       ) : (
         <>
           <p style={{ fontFamily: "'Space Mono', monospace", fontSize: 12, letterSpacing: 2, color: "var(--text-3)", textTransform: "uppercase", marginBottom: 12 }}>
-            Tu línea de tiempo · {p.fotos.length} {p.fotos.length === 1 ? "foto" : "fotos"}
+            Tu línea de tiempo · {fotos.length} {fotos.length === 1 ? "foto" : "fotos"}
           </p>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 8 }}>
-            {[...p.fotos].reverse().map((f) => (
-              <div key={f.semana} style={{ position: "relative" }}>
+            {[...fotos].reverse().map((f) => (
+              <div key={f.archivo} style={{ position: "relative" }}>
                 <img
                   src={f.url}
-                  alt={`Semana del ${f.semana}`}
+                  alt={`${poseLabel}, semana del ${f.semana}`}
                   style={{
                     width: "100%", aspectRatio: "3/4", objectFit: "cover",
                     borderRadius: 12, border: f.semana === semanaActual ? "2px solid var(--pos)" : "1px solid var(--border)",
@@ -217,9 +243,9 @@ function Galeria({ p, mostrarToast }) {
                 }}>
                   {f.semana.slice(5)}
                 </span>
-                {borrando === f.semana ? (
+                {borrando === f.archivo ? (
                   <button
-                    onClick={() => confirmarBorrar(f.semana)}
+                    onClick={() => confirmarBorrar(f.archivo)}
                     aria-label={`Confirmar eliminar foto del ${f.semana}`}
                     style={{
                       position: "absolute", right: 4, top: 4, background: "var(--neg)",
@@ -229,7 +255,7 @@ function Galeria({ p, mostrarToast }) {
                   >¿borrar?</button>
                 ) : (
                   <button
-                    onClick={() => setBorrando(f.semana)}
+                    onClick={() => setBorrando(f.archivo)}
                     aria-label={`Eliminar foto del ${f.semana}`}
                     style={{
                       position: "absolute", right: 4, top: 4, background: "rgba(0,0,0,0.55)",
@@ -242,7 +268,7 @@ function Galeria({ p, mostrarToast }) {
             ))}
           </div>
 
-          <Comparador fotos={p.fotos} />
+          <Comparador fotos={fotos} />
         </>
       )}
 

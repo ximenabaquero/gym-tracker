@@ -7,7 +7,19 @@ const VIGENCIA_URLS = 60 * 60; // segundos
 const REFRESCO_URLS = (VIGENCIA_URLS / 2) * 1000; // ms
 
 // Estado y acciones de la pestaña Progreso: sesión (código por correo, PWA-friendly)
-// y fotos semanales en Supabase Storage (`{user_id}/{weekKey}.jpg`, bucket privado).
+// y fotos semanales en Supabase Storage (`{user_id}/{weekKey}_{pose}.jpg`, bucket privado).
+// Las fotos de antes de haber poses (`{weekKey}.jpg`) se leen como "frente".
+export const POSES = [
+  { id: "frente", label: "Frente" },
+  { id: "perfil", label: "Perfil" },
+  { id: "espalda", label: "Espalda" },
+];
+
+function leerNombre(nombre) {
+  const m = nombre.match(/^(\d{4}-\d{2}-\d{2})(?:_(\w+))?\.jpg$/);
+  return m && { semana: m[1], pose: m[2] || "frente" };
+}
+
 export function useProgreso() {
   const configurado = !!supabase;
   const [usuario, setUsuario] = useState(null);
@@ -38,7 +50,7 @@ export function useProgreso() {
         .from(BUCKET_PROGRESO)
         .list(usuario.id, { limit: 500, sortBy: { column: "name", order: "asc" } });
       if (error) throw error;
-      const jpgs = (archivos || []).filter((a) => a.name.endsWith(".jpg"));
+      const jpgs = (archivos || []).filter((a) => leerNombre(a.name));
       if (!jpgs.length) { firmadasEnRef.current = Date.now(); setFotos([]); return; }
       const rutas = jpgs.map((a) => `${usuario.id}/${a.name}`);
       const { data: firmadas, error: e2 } = await supabase.storage
@@ -47,7 +59,8 @@ export function useProgreso() {
       if (e2) throw e2;
       firmadasEnRef.current = Date.now();
       setFotos(jpgs.map((a, i) => ({
-        semana: a.name.replace(".jpg", ""),
+        ...leerNombre(a.name),
+        archivo: a.name,
         url: firmadas[i]?.signedUrl || null,
       })).filter((f) => f.url));
     } finally {
@@ -95,24 +108,28 @@ export function useProgreso() {
   const salir = () => supabase.auth.signOut();
 
   // --- Fotos ---
-  async function subirFoto(file, weekKey) {
+  async function subirFoto(file, weekKey, pose) {
     setSubiendo(true);
     try {
       const blob = await comprimirImagen(file);
       const { error } = await supabase.storage
         .from(BUCKET_PROGRESO)
-        .upload(`${usuario.id}/${weekKey}.jpg`, blob, { contentType: "image/jpeg", upsert: true });
+        .upload(`${usuario.id}/${weekKey}_${pose}.jpg`, blob, { contentType: "image/jpeg", upsert: true });
       if (error) throw new Error(traducir(error.message));
+      // La nueva de frente sustituye a la antigua sin pose, si la había.
+      if (pose === "frente") {
+        await supabase.storage.from(BUCKET_PROGRESO).remove([`${usuario.id}/${weekKey}.jpg`]);
+      }
       await cargarFotos();
     } finally {
       setSubiendo(false);
     }
   }
 
-  async function borrarFoto(weekKey) {
+  async function borrarFoto(archivo) {
     const { error } = await supabase.storage
       .from(BUCKET_PROGRESO)
-      .remove([`${usuario.id}/${weekKey}.jpg`]);
+      .remove([`${usuario.id}/${archivo}`]);
     if (error) throw new Error(traducir(error.message));
     await cargarFotos();
   }

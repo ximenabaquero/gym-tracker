@@ -142,15 +142,15 @@ Usa siempre `claveRegistro(semana, ejId, serie, tipo)` / `claveNota(semana, dia)
 
 ## Fotos de progreso (Supabase)
 
-La pestaña **Progreso** guarda una foto por semana en Supabase Storage. Es la única parte con
+La pestaña **Progreso** guarda tres fotos por semana (frente, perfil, espalda) en Supabase Storage. Es la única parte con
 "backend"; todo lo demás sigue en `localStorage`. Piezas: `lib/supabase.js` (cliente; `null` si no
 hay config), `hooks/useProgreso.js` (sesión OTP por correo + fotos con signed URLs),
 `utils/imagen.js` (compresión canvas antes de subir).
 
 - **Config**: `VITE_SUPABASE_URL` y `VITE_SUPABASE_ANON_KEY` en `.env.local` (ver `.env.example`)
   y en Vercel. Sin config, la pestaña muestra la guía y el resto de la app no se ve afectada.
-- **Modelo**: bucket privado `progreso`, archivos `{user_id}/{weekKey}.jpg` (lunes ISO, igual que
-  `gym_registros`). Sin tabla de BD; la lista sale de `storage.list()`.
+- **Modelo**: bucket privado `progreso`, archivos `{user_id}/{weekKey}_{pose}.jpg` (lunes ISO, igual que
+  `gym_registros`; los antiguos sin `_{pose}` cuentan como frente). Sin tabla de BD; la lista sale de `storage.list()`.
 - **Setup del proyecto Supabase** (una vez): Auth → Email ON y añadir `{{ .Token }}` a la plantilla
   "Magic Link" (para el código de 6 dígitos); Storage → bucket privado `progreso`; y estas políticas:
 

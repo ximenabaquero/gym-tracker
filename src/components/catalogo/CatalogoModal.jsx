@@ -12,7 +12,8 @@ const PAGINA = 50;
 function Thumb({ ej }) {
   const [fallo, setFallo] = useState(false);
   if (fallo) return <div className={styles.thumbFallback}>💪</div>;
-  return <img src={urlImagen(ej)} alt="" loading="lazy" className={styles.thumb} onError={() => setFallo(true)} />;
+  // crossOrigin: ver la nota de runtimeCaching en vite.config.js.
+  return <img src={urlImagen(ej)} alt="" loading="lazy" crossOrigin="anonymous" className={styles.thumb} onError={() => setFallo(true)} />;
 }
 
 // Catálogo de 1.324 ejercicios. modo="seleccionar" (desde el editor: tap en una

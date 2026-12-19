@@ -1,33 +1,31 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { supabase, BUCKET_PROGRESO } from "../lib/supabase.js";
 import { comprimirImagen } from "../utils/imagen.js";
+import {
+  POSES, VIGENCIA_URLS, planificarFirmas, hayFirmasPorRenovar, traducirError,
+} from "../utils/fotosProgreso.js";
 
-// Cuánto valen las URLs firmadas y cada cuánto se renuevan (a la mitad de su vida).
-const VIGENCIA_URLS = 60 * 60; // segundos
-const REFRESCO_URLS = (VIGENCIA_URLS / 2) * 1000; // ms
+export { POSES };
 
 // Estado y acciones de la pestaña Progreso: sesión (código por correo, PWA-friendly)
 // y fotos semanales en Supabase Storage (`{user_id}/{weekKey}_{pose}.jpg`, bucket privado).
 // Las fotos de antes de haber poses (`{weekKey}.jpg`) se leen como "frente".
-export const POSES = [
-  { id: "frente", label: "Frente" },
-  { id: "perfil", label: "Perfil" },
-  { id: "espalda", label: "Espalda" },
-];
-
-function leerNombre(nombre) {
-  const m = nombre.match(/^(\d{4}-\d{2}-\d{2})(?:_(\w+))?\.jpg$/);
-  return m && { semana: m[1], pose: m[2] || "frente" };
-}
-
 export function useProgreso() {
   const configurado = !!supabase;
   const [usuario, setUsuario] = useState(null);
   const [sesionLista, setSesionLista] = useState(!configurado);
-  const [fotos, setFotos] = useState([]); // [{ semana, url }] ordenadas asc
+  const [fotos, setFotos] = useState([]); // [{ semana, pose, archivo, url }] ordenadas asc
+  const [listo, setListo] = useState(false); // ¿terminó bien al menos una carga?
   const [cargando, setCargando] = useState(false);
+  const [errorCarga, setErrorCarga] = useState(null); // texto, o null si la última carga fue bien
   const [subiendo, setSubiendo] = useState(false);
-  const firmadasEnRef = useRef(0); // cuándo se firmaron las URLs actuales
+  const firmasRef = useRef(new Map()); // ruta → { url, version, firmadaEn }
+  const cargaRef = useRef(0); // id de la carga más reciente: una respuesta vieja no pisa a una nueva
+  const errorRef = useRef(false);
+
+  // La carga depende del ID, no del objeto `usuario`: Supabase entrega un objeto nuevo en
+  // cada renovación del token (~1 h) y eso volvía a listar y descargar toda la galería.
+  const uid = usuario?.id ?? null;
 
   // Mantener la sesión (persiste en localStorage del propio supabase-js).
   useEffect(() => {
@@ -42,54 +40,84 @@ export function useProgreso() {
     return () => sub.subscription.unsubscribe();
   }, [configurado]);
 
+  // Nunca lanza: un fallo queda en `errorCarga` y las fotos ya cargadas se conservan.
+  // Antes el error se descartaba y, sin conexión, la pestaña decía "Aún no hay fotos":
+  // parecía que se habían perdido todas.
   const cargarFotos = useCallback(async () => {
-    if (!configurado || !usuario) { setFotos([]); return; }
+    const id = ++cargaRef.current;
+    if (!configurado || !uid) {
+      firmasRef.current.clear();
+      errorRef.current = false;
+      setFotos([]); setListo(false); setErrorCarga(null);
+      return;
+    }
     setCargando(true);
     try {
       const { data: archivos, error } = await supabase.storage
         .from(BUCKET_PROGRESO)
-        .list(usuario.id, { limit: 500, sortBy: { column: "name", order: "asc" } });
+        .list(uid, { limit: 500, sortBy: { column: "name", order: "asc" } });
       if (error) throw error;
-      const jpgs = (archivos || []).filter((a) => leerNombre(a.name));
-      if (!jpgs.length) { firmadasEnRef.current = Date.now(); setFotos([]); return; }
-      const rutas = jpgs.map((a) => `${usuario.id}/${a.name}`);
-      const { data: firmadas, error: e2 } = await supabase.storage
-        .from(BUCKET_PROGRESO)
-        .createSignedUrls(rutas, VIGENCIA_URLS);
-      if (e2) throw e2;
-      firmadasEnRef.current = Date.now();
-      setFotos(jpgs.map((a, i) => ({
-        ...leerNombre(a.name),
-        archivo: a.name,
-        url: firmadas[i]?.signedUrl || null,
-      })).filter((f) => f.url));
+
+      const cache = firmasRef.current;
+      const { fotos: base, porFirmar } = planificarFirmas(archivos, cache, `${uid}/`, Date.now());
+
+      if (porFirmar.length) {
+        const { data: firmadas, error: e2 } = await supabase.storage
+          .from(BUCKET_PROGRESO)
+          .createSignedUrls(porFirmar, VIGENCIA_URLS);
+        if (e2) throw e2;
+        const firmadaEn = Date.now();
+        const versiones = new Map(base.map((f) => [f.ruta, f.version]));
+        const porRuta = new Map((firmadas || []).map((d, i) => [d.path ?? porFirmar[i], d.signedUrl]));
+        for (const ruta of porFirmar) {
+          const url = porRuta.get(ruta);
+          if (url) cache.set(ruta, { url, version: versiones.get(ruta), firmadaEn });
+          else cache.delete(ruta);
+        }
+      }
+      // Fuera de la caché lo que ya no está en el bucket (borrado desde otro dispositivo).
+      const vivas = new Set(base.map((f) => f.ruta));
+      for (const ruta of cache.keys()) if (!vivas.has(ruta)) cache.delete(ruta);
+
+      if (id !== cargaRef.current) return;
+      errorRef.current = false;
+      setFotos(base
+        .map(({ semana, pose, archivo, ruta }) => ({ semana, pose, archivo, url: cache.get(ruta)?.url ?? null }))
+        .filter((f) => f.url));
+      setListo(true);
+      setErrorCarga(null);
+    } catch (e) {
+      if (id !== cargaRef.current) return;
+      errorRef.current = true;
+      setErrorCarga(traducirError(e?.message));
     } finally {
-      setCargando(false);
+      if (id === cargaRef.current) setCargando(false);
     }
-  }, [configurado, usuario]);
+  }, [configurado, uid]);
 
   // La primera carga sí arranca con un setCargando(true) síncrono: es el precio de
   // tener un indicador de carga honesto, y son unos pocos renders extra al abrir la
   // pestaña (no en el camino caliente del entrenamiento).
   // eslint-disable-next-line react-hooks/set-state-in-effect
-  useEffect(() => { cargarFotos().catch(() => {}); }, [cargarFotos]);
+  useEffect(() => { cargarFotos(); }, [cargarFotos]);
 
   // Las URLs firmadas CADUCAN. Sin renovarlas, dejar la pestaña abierta más de una
   // hora —o volver a ella al día siguiente— mostraba la galería con las fotos rotas.
-  // Se renuevan a mitad de vida, al volver a primer plano o mientras la app está a la
-  // vista (si está en segundo plano no hace falta: al volver se comprueba).
+  // Se renuevan a mitad de vida (solo las que la alcanzaron) mientras la app está a la
+  // vista o al volver a primer plano. Al volver también se reintenta una carga fallida.
   useEffect(() => {
-    if (!configurado || !usuario) return;
-    const tocaRefrescar = () =>
-      document.visibilityState === "visible" && Date.now() - firmadasEnRef.current > REFRESCO_URLS;
-    const refrescar = () => { if (tocaRefrescar()) cargarFotos().catch(() => {}); };
-    const id = setInterval(refrescar, 60 * 1000);
+    if (!configurado || !uid) return;
+    const refrescar = () => {
+      if (document.visibilityState !== "visible") return;
+      if (errorRef.current || hayFirmasPorRenovar(firmasRef.current, Date.now())) cargarFotos();
+    };
+    const intervalo = setInterval(refrescar, 60 * 1000);
     document.addEventListener("visibilitychange", refrescar);
     return () => {
-      clearInterval(id);
+      clearInterval(intervalo);
       document.removeEventListener("visibilitychange", refrescar);
     };
-  }, [configurado, usuario, cargarFotos]);
+  }, [configurado, uid, cargarFotos]);
 
   // --- Auth por código de un solo uso enviado al correo ---
   async function enviarCodigo(email) {
@@ -97,12 +125,12 @@ export function useProgreso() {
       email,
       options: { shouldCreateUser: true, emailRedirectTo: window.location.origin },
     });
-    if (error) throw new Error(traducir(error.message));
+    if (error) throw new Error(traducirError(error.message));
   }
 
   async function verificarCodigo(email, codigo) {
     const { error } = await supabase.auth.verifyOtp({ email, token: codigo.trim(), type: "email" });
-    if (error) throw new Error(traducir(error.message));
+    if (error) throw new Error(traducirError(error.message));
   }
 
   const salir = () => supabase.auth.signOut();
@@ -114,12 +142,14 @@ export function useProgreso() {
       const blob = await comprimirImagen(file);
       const { error } = await supabase.storage
         .from(BUCKET_PROGRESO)
-        .upload(`${usuario.id}/${weekKey}_${pose}.jpg`, blob, { contentType: "image/jpeg", upsert: true });
-      if (error) throw new Error(traducir(error.message));
+        .upload(`${uid}/${weekKey}_${pose}.jpg`, blob, { contentType: "image/jpeg", upsert: true });
+      if (error) throw new Error(traducirError(error.message));
       // La nueva de frente sustituye a la antigua sin pose, si la había.
       if (pose === "frente") {
-        await supabase.storage.from(BUCKET_PROGRESO).remove([`${usuario.id}/${weekKey}.jpg`]);
+        await supabase.storage.from(BUCKET_PROGRESO).remove([`${uid}/${weekKey}.jpg`]);
       }
+      // La subida ya está hecha: si recargar la lista falla, lo dice `errorCarga`
+      // (cargarFotos no lanza), no un toast de "no se pudo subir".
       await cargarFotos();
     } finally {
       setSubiendo(false);
@@ -129,25 +159,15 @@ export function useProgreso() {
   async function borrarFoto(archivo) {
     const { error } = await supabase.storage
       .from(BUCKET_PROGRESO)
-      .remove([`${usuario.id}/${archivo}`]);
-    if (error) throw new Error(traducir(error.message));
+      .remove([`${uid}/${archivo}`]);
+    if (error) throw new Error(traducirError(error.message));
     await cargarFotos();
   }
 
   return {
     configurado, usuario, sesionLista,
     enviarCodigo, verificarCodigo, salir,
-    fotos, cargando, subiendo, subirFoto, borrarFoto,
+    fotos, listo, cargando, errorCarga, reintentar: cargarFotos,
+    subiendo, subirFoto, borrarFoto,
   };
-}
-
-// Mensajes de error de Supabase más comunes, en español.
-function traducir(msg = "") {
-  const m = msg.toLowerCase();
-  if (m.includes("rate limit")) return "Demasiados intentos, espera un minuto e inténtalo de nuevo";
-  if (m.includes("expired") || m.includes("invalid") && m.includes("otp")) return "Código incorrecto o vencido, pide uno nuevo";
-  if (m.includes("invalid email")) return "Ese correo no parece válido";
-  if (m.includes("not found") && m.includes("bucket")) return "Falta crear el bucket 'progreso' en Supabase";
-  if (m.includes("row-level security") || m.includes("policy")) return "Faltan las políticas de acceso del bucket (RLS)";
-  return msg || "Algo salió mal, inténtalo de nuevo";
 }

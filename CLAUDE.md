@@ -11,7 +11,7 @@ diseño **mobile-first** (se instala como app), con tema claro/oscuro.
 - `npm run build-catalogo` — regenera `public/catalogo-indice.v2.json` y `catalogo-detalles.v2.json` desde el dataset.
 - `npm run build-fuentes` — re-descarga DM Sans y Space Mono a `public/fonts/` y regenera `src/styles/fuentes.css`.
 - `npm test` — tests unitarios (Vitest: `catalogo`, `fecha`, `registros`, `sesiones`,
-  `migraciones`, `color`, `respaldo`).
+  `migraciones`, `color`, `respaldo`, `fotosProgreso`…).
 - `npm run lint` — ESLint (config plana en `eslint.config.js`). Lo importante son las
   reglas de `react-hooks`; debe quedar en cero.
 - `npm run generate-icons` — regenera los PNG del PWA desde `public/icon.svg`.
@@ -145,7 +145,20 @@ Usa siempre `claveRegistro(semana, ejId, serie, tipo)` / `claveNota(semana, dia)
 La pestaña **Progreso** guarda tres fotos por semana (frente, perfil, espalda) en Supabase Storage. Es la única parte con
 "backend"; todo lo demás sigue en `localStorage`. Piezas: `lib/supabase.js` (cliente; `null` si no
 hay config), `hooks/useProgreso.js` (sesión OTP por correo + fotos con signed URLs),
+`utils/fotosProgreso.js` (lógica pura y probada: nombres, qué URLs firmar, errores en español),
 `utils/imagen.js` (compresión canvas antes de subir).
+
+- **Un fallo de carga NO es una galería vacía.** `cargarFotos` nunca lanza: deja el error en
+  `errorCarga` y conserva las fotos ya cargadas. "Aún no hay fotos" solo se muestra tras una
+  carga que terminó bien (`listo`); si no, aviso con "Reintentar". Antes, sin señal en el gimnasio,
+  la pestaña decía "Aún no hay fotos" y parecía que se habían perdido todas.
+- **Las URLs firmadas se reutilizan** (`planificarFirmas`): una URL nueva es una URL distinta y el
+  navegador re-descarga la imagen. Se firma solo lo nuevo, lo reemplazado (cambia `updated_at`) o
+  lo que pasó la mitad de su vida. La caché va por RUTA completa (`{user_id}/{archivo}`), no por
+  nombre: otra cuenta en el mismo navegador heredaría URLs ajenas. La carga depende de
+  `usuario?.id`, no del objeto: Supabase entrega uno nuevo en cada renovación del token.
+- **El input de foto no lleva `capture`**: con él, Android e iOS abren directo la cámara trasera
+  y no dejan elegir de la galería.
 
 - **Config**: `VITE_SUPABASE_URL` y `VITE_SUPABASE_ANON_KEY` en `.env.local` (ver `.env.example`)
   y en Vercel. Sin config, la pestaña muestra la guía y el resto de la app no se ve afectada.
@@ -197,6 +210,14 @@ icono 📖 del Header. `RUTINA_DEFAULT` y las `PLANTILLAS` de onboarding ya vien
   `hooks/useCatalogo.js` (caches a nivel de módulo, un fetch por archivo y sesión).
 - **Offline**: `runtimeCaching` en `vite.config.js` — JSONs `StaleWhileRevalidate` (patrón
   `catalogo-*.v*.json`), media `CacheFirst` (150 entradas máx). Fuera del precache a propósito.
+  - **Toda `<img>` del catálogo lleva `crossOrigin="anonymous"`** (jsDelivr responde
+    `Access-Control-Allow-Origin: *`) y la caché solo guarda `statuses: [200]`. Sin CORS se
+    guardaban respuestas opacas: un error del CDN quedaba cacheado 30 días y Chrome cuenta cada
+    opaca como ~7 MB de cuota del origen, el mismo donde vive el historial. Si agregas otra
+    `<img>` del CDN, ponle `crossOrigin` o el service worker no la guardará.
+  - La caché se llama `catalogo-media-v2`: una respuesta opaca servida a una petición CORS es un
+    error de red, así que la caché vieja (`catalogo-media`) rompería las imágenes. `main.jsx` la
+    borra al arrancar.
 
 ## Iconos del PWA
 

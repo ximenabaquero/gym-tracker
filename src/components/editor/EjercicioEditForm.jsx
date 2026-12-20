@@ -45,6 +45,7 @@ function Sugerencias({ texto, onPick }) {
             src={urlImagen(s)}
             alt=""
             loading="lazy"
+            crossOrigin="anonymous"
             style={{ width: 32, height: 32, borderRadius: 8, objectFit: "cover", background: "var(--surface-hi)", flexShrink: 0 }}
             onError={(e) => (e.target.style.visibility = "hidden")}
           />

@@ -144,6 +144,27 @@ function Login({ p, mostrarToast }) {
   );
 }
 
+function AvisoErrorCarga({ p, hayFotos }) {
+  return (
+    <div role="alert" style={{ ...card, border: "1px solid var(--neg)", padding: 16, marginBottom: 16 }}>
+      <p style={{ fontSize: 14.5, fontWeight: 700, color: "var(--text-1)", marginBottom: 4 }}>
+        {hayFotos ? "No se pudieron actualizar tus fotos" : "No se pudieron cargar tus fotos"}
+      </p>
+      <p style={{ fontSize: 13, color: "var(--text-2)", lineHeight: 1.5, marginBottom: 12 }}>
+        {p.errorCarga}. Tus fotos siguen guardadas en la nube
+        {hayFotos ? "; estás viendo las de la última carga." : "."}
+      </p>
+      <button
+        onClick={p.reintentar}
+        disabled={p.cargando}
+        style={{ ...btnPrimario, minHeight: 44, padding: 10, opacity: p.cargando ? 0.6 : 1 }}
+      >
+        {p.cargando ? "Reintentando…" : "↻ Reintentar"}
+      </button>
+    </div>
+  );
+}
+
 function Galeria({ p, mostrarToast }) {
   const fileRef = useRef(null);
   const [borrando, setBorrando] = useState(null); // archivo pendiente de confirmar
@@ -204,13 +225,19 @@ function Galeria({ p, mostrarToast }) {
       >
         {p.subiendo ? "Subiendo…" : fotoDeEstaSemana ? `📸 Reemplazar ${poseLabel} de esta semana` : `📸 Foto de ${poseLabel} de esta semana`}
       </button>
+      {/* Sin `capture`: con él, Android e iOS abren directo la cámara trasera y no dejan
+          elegir una foto ya tomada (temporizador, espejo, otra persona). Sin él, el
+          sistema ofrece cámara o galería. */}
       <input
-        ref={fileRef} type="file" accept="image/*" capture="environment"
+        ref={fileRef} type="file" accept="image/*"
         onChange={onArchivo} style={{ display: "none" }} aria-label="Subir foto de progreso"
       />
 
-      {/* Línea de tiempo */}
-      {p.cargando && p.fotos.length === 0 ? (
+      {p.errorCarga && <AvisoErrorCarga p={p} hayFotos={p.fotos.length > 0} />}
+
+      {/* Línea de tiempo. "Aún no hay fotos" solo tras una carga que terminó bien:
+          un fallo de red no puede parecer una galería vacía. */}
+      {p.errorCarga && p.fotos.length === 0 ? null : !p.listo ? (
         <p style={{ fontSize: 13, color: "var(--text-3)", textAlign: "center", padding: 20 }}>Cargando…</p>
       ) : fotos.length === 0 ? (
         <div style={{ ...card, textAlign: "center", padding: "36px 20px" }}>

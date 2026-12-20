@@ -41,12 +41,20 @@ export default defineConfig({
           {
             // GIFs y thumbnails del dataset (jsDelivr, commit pineado):
             // los ya vistos funcionan offline; maxEntries acota el disco.
+            //
+            // Solo respuestas 200 con CORS: las <img> del catálogo llevan
+            // crossOrigin="anonymous" (jsDelivr responde Access-Control-Allow-Origin: *).
+            // Antes se guardaban respuestas OPACAS (status 0): un error del CDN quedaba
+            // cacheado 30 días sin poder distinguirlo, y Chrome cuenta cada opaca como
+            // ~7 MB de cuota del origen —el mismo donde vive el historial—.
+            // El nombre cambió a -v2 porque una opaca servida a una petición CORS es un
+            // error de red: la caché vieja rompería las imágenes. main.jsx la borra.
             urlPattern: /^https:\/\/cdn\.jsdelivr\.net\/gh\/hasaneyldrm\/exercises-dataset@/,
             handler: 'CacheFirst',
             options: {
-              cacheName: 'catalogo-media',
+              cacheName: 'catalogo-media-v2',
               expiration: { maxEntries: 150, maxAgeSeconds: 30 * 24 * 3600 },
-              cacheableResponse: { statuses: [0, 200] },
+              cacheableResponse: { statuses: [200] },
             },
           },
         ],

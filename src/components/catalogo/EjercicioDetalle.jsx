@@ -23,6 +23,7 @@ function MediaGif({ ej }) {
     <img
       key={fase}
       src={fase === "gif" ? urlGif(ej) : urlImagen(ej)}
+      crossOrigin="anonymous"
       alt={`Demostración de ${ej.name}`}
       className={styles.media}
       onError={() => setFase(fase === "gif" ? "jpg" : "sin-media")}

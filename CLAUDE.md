@@ -11,7 +11,7 @@ diseño **mobile-first** (se instala como app), con tema claro/oscuro.
 - `npm run build-catalogo` — regenera `public/catalogo-indice.v2.json` y `catalogo-detalles.v2.json` desde el dataset.
 - `npm run build-fuentes` — re-descarga DM Sans y Space Mono a `public/fonts/` y regenera `src/styles/fuentes.css`.
 - `npm test` — tests unitarios (Vitest: `catalogo`, `fecha`, `registros`, `sesiones`,
-  `migraciones`, `color`, `respaldo`, `fotosProgreso`…).
+  `migraciones`, `color`, `respaldo`, `fotosProgreso`, `imagen`, `almacenamientoPersistente`…).
 - `npm run lint` — ESLint (config plana en `eslint.config.js`). Lo importante son las
   reglas de `react-hooks`; debe quedar en cero.
 - `npm run generate-icons` — regenera los PNG del PWA desde `public/icon.svg`.
@@ -105,6 +105,12 @@ La app estaba en un solo archivo y se componentizó. Dónde vive cada cosa:
 Esquema **versionado** (`gym_schema_version`); las migraciones corren en cadena al arrancar
 (`utils/migraciones.js`, invocado desde `main.jsx`). Ver el detalle en el [README](README.md).
 
+Al arrancar, `main.jsx` pide **almacenamiento persistente** (`utils/almacenamientoPersistente.js`,
+`navigator.storage.persist()`): concedido, el navegador no borra el historial cuando le falta
+espacio. Es silencioso (sin soporte o negado, la app sigue igual) y no se vuelve a pedir si ya
+está concedido, porque Firefox pregunta a la persona en cada llamada. Chrome lo concede según su
+criterio (app instalada, uso frecuente). Complementa al respaldo, no lo sustituye.
+
 - `gym_rutina` — objeto por día `{ label, color, ejercicios: [{ id, nombre, series, reps, calentamiento?, catalogoId? }] }`.
   `calentamiento` (opcional, entero) = cuántas de las PRIMERAS series son de calentamiento.
   Es propiedad de la rutina y no de cada día, para no pedir un toque más durante el entreno.
@@ -159,6 +165,11 @@ hay config), `hooks/useProgreso.js` (sesión OTP por correo + fotos con signed U
   `usuario?.id`, no del objeto: Supabase entrega uno nuevo en cada renovación del token.
 - **El input de foto no lleva `capture`**: con él, Android e iOS abren directo la cámara trasera
   y no dejan elegir de la galería.
+- **`comprimirImagen` SIEMPRE devuelve la versión re-codificada**, aunque pese más que la
+  original: el lienzo no copia metadatos y es lo que garantiza que una foto del cuerpo no suba
+  con su EXIF (ubicación GPS incluida). No vuelvas a "usar el original si pesa menos": así era
+  antes, y subía el archivo con su GPS y con su formato real bajo un nombre `.jpg`.
+  Lo fija `utils/imagen.test.js`.
 
 - **Config**: `VITE_SUPABASE_URL` y `VITE_SUPABASE_ANON_KEY` en `.env.local` (ver `.env.example`)
   y en Vercel. Sin config, la pestaña muestra la guía y el resto de la app no se ve afectada.

@@ -1,7 +1,8 @@
 # XIME Gym Tracker
 
 PWA en React + Vite para trackear entrenamientos de gimnasio semana a semana.
-Todo el estado vive en el navegador (`localStorage`), no hay backend. UI en **español**,
+Todo funciona en el navegador (`localStorage`), sin conexión; con una cuenta, opcional, se sincroniza
+con Supabase. UI en **español**,
 diseño **mobile-first** (se instala como app), con tema claro/oscuro.
 
 ## Comandos
@@ -26,9 +27,10 @@ La app estaba en un solo archivo y se componentizó. Dónde vive cada cosa:
   `rutina` (la activa), `dias` (la semana elegida lista para pintar), `ajustes`, `semana`,
   `diaActivo`, toast, streak y las acciones (`toggleSerie`, `guardarRutina`, `compartir`, etc.).
   La hora (`ahora`) se calcula fuera del updater y se pasa: las escrituras son deterministas.
-  Expone **dos** contextos desde un solo provider: `useGym()` (datos y acciones) y
-  `useDescanso()` (la cuenta atrás del timer). Están separados porque el timer tickea 4
-  veces por segundo y, junto, re-renderizaba el árbol entero durante cada descanso. Quien
+  Expone **tres** contextos desde un solo provider: `useGym()` (datos y acciones),
+  `useDescanso()` (la cuenta atrás del timer) y `useNube()` (cuenta y sincronización). Están
+  separados porque el timer tickea 4 veces por segundo y, junto, re-renderizaba el árbol entero
+  durante cada descanso; la nube cambia con cada subida. Quien
   solo necesita saber si hay un descanso abierto usa `hayDescanso` (booleano, en `useGym`).
   El valor del contexto va memoizado y las acciones son `useCallback`: **si añades algo al
   contexto, memoízalo también** o la optimización se pierde.
@@ -94,7 +96,7 @@ La app estaba en un solo archivo y se componentizó. Dónde vive cada cosa:
   617 ms por pulsación con un año de historial en un móvil de gama media, y ahora 36 ms.
   Si añades un input que escriba en la sesión, úsalo),
   `useEstado` (el estado v2 y su guardado; `fallo` = lo que se ve NO está guardado, lo enseña
-  `AvisoGuardado`),
+  `AvisoGuardado`), `useSincronizacion` (cuándo se sincroniza; ver "Sincronización"),
   `useLocalStorage` (preferencias), `useJornada`, `useTimer` (descanso), `useToast`, `useCatalogo` (catálogo de
   ejercicios, cache en memoria), `useOverlay` (Escape + botón atrás de Android + foco atrapado
   + scroll bloqueado; lo usan los modales a pantalla completa).
@@ -110,6 +112,8 @@ La app estaba en un solo archivo y se componentizó. Dónde vive cada cosa:
     completa de un ejercicio, **sin el tope de 8 semanas** de la vista principal; se abre
     tocando una fila de progresión o de récord y se carga con `lazy()`).
   - `progreso/` — `ProgresoView` (fotos de progreso semanales en Supabase) + `Comparador`.
+  - `nube/` — `IniciarSesion` (código por correo; en Progreso y en la bienvenida, con `lazy()`) y
+    `EstadoNube` (si los entrenamientos están guardados en la cuenta y, si no, por qué).
   - `editor/` — `RutinaEditor` → `DiaSelector`, `EjercicioEditForm`, `RespaldoPanel` (copia de
     seguridad), `MetaSemanal` (días por semana de la racha) y `SalirSinGuardar` (al cambiar de pestaña con cambios pendientes; la decisión de
     preguntar está en `irAVista`). Un día vacío ofrece agregar: así se empieza una rutina de cero.
@@ -161,15 +165,40 @@ Aparte, en claves propias:
 
 - `gym_theme` (`"dark"`|`"light"`), `gym_timer_auto` y `gym_sonido` (`true`/`false`), `gym_onboarded`,
   `gym_nombre`, `gym_rir` (anotar RIR; **apagado por defecto**, se activa en el editor).
+- Sincronización: `gym_sync_cuenta` (con qué cuenta), `gym_sync_cursor_<cuenta>` (hasta dónde se ha
+  descargado) y `gym_sync_outbox` (qué falta por subir).
 - Respaldos/diagnóstico: `gym_tracker_backup_v1_<timestamp>` (lo que había antes de pasar a v2,
-  intacto), `gym_backup_pre_import`, `gym_tracker_state_corrupto`, `gym_migracion_error`,
+  intacto), `gym_backup_pre_import`, `gym_backup_pre_sync` (antes de la primera mezcla con una cuenta), `gym_tracker_state_corrupto`, `gym_migracion_error`,
   `gym_error_ultimo`; y de versiones anteriores, `gym_backup_v1` y `gym_backup_v2`.
+
+## Sincronización (Supabase)
+
+El teléfono manda: la app funciona entera sin cuenta ni conexión, y la nube es una copia que se mezcla.
+SQL en `supabase/migrations/` (tablas `gym_*`, repetible); código en `services/sync/`, sin React:
+`sincronizador.js` (el ciclo: bajar → mezclar → encolar → subir → resumen semanal), `syncEngine.js`
+(bajar, mezclar y subir), `cambios.js` (qué cambió entre dos estados), `mismoDia.js`, `outbox.js` (la
+cola), `mappers.js` (estado ↔ filas) y `weekSummary.js` (`gym_week_summaries`, que lee GridMind).
+
+- **Las acciones no saben que existe.** Qué subir sale de comparar referencias entre el estado anterior
+  y el nuevo: por eso las escrituras tienen que seguir siendo inmutables y devolver el MISMO objeto si
+  no cambia nada. Una mutación en el sitio no se subiría nunca.
+- **Dos relojes.** `updatedAt` (teléfono) decide quién gana; `synced_at` (servidor) dice qué falta por
+  bajar. `setEstado` pasa por `conFechasCrecientes`: con el reloj atrasado, una edición perdería contra
+  lo que sustituye. Lo que llega de la nube entra por `aplicarRemoto`, nunca por `setEstado`.
+- **El cursor avanza solo cuando lo descargado ya está escrito** en el teléfono; si no, se perdería.
+- **Una cuenta por teléfono.** Si entra otra, no se mezcla nada hasta que lo confirme (`other-account`).
+- **El mismo día anotado en dos teléfonos** se une en una sesión (`unirMismoDia`), con el mismo
+  resultado en los dos: ids y fechas salen de los datos, nunca del momento.
+- **En pausa con el editor de rutina abierto**: guardar el borrador pisaría la rutina que llegara.
+- **Cerrar sesión es `scope: "local"`** (`lib/cuenta.js`): el proyecto de Supabase se comparte con otra app.
+- **Si añades un campo** al esquema: `esquemaV2.js`, `compactoV2.js`, `mappers.js` y una migración SQL nueva.
+- `supabase-js` va en un chunk aparte y solo se descarga con una sesión guardada o al ir a iniciarla: no
+  lo importes desde el provider.
 
 ## Fotos de progreso (Supabase)
 
-La pestaña **Progreso** guarda tres fotos por semana (frente, perfil, espalda) en Supabase Storage. Es la única parte con
-"backend"; todo lo demás sigue en `localStorage`. Piezas: `lib/supabase.js` (cliente; `null` si no
-hay config), `hooks/useProgreso.js` (sesión OTP por correo + fotos con signed URLs),
+La pestaña **Progreso** guarda tres fotos por semana (frente, perfil, espalda) en Supabase Storage. Piezas: `lib/supabase.js` (cliente; `null` si no
+hay config), `lib/cuenta.js` (entrar con código por correo y salir), `hooks/useProgreso.js` (fotos con signed URLs),
 `utils/fotosProgreso.js` (lógica pura y probada: nombres, qué URLs firmar, errores en español),
 `utils/imagen.js` (compresión canvas antes de subir).
 
@@ -189,19 +218,8 @@ hay config), `hooks/useProgreso.js` (sesión OTP por correo + fotos con signed U
   y en Vercel. Sin config, la pestaña muestra la guía y el resto de la app no se ve afectada.
 - **Modelo**: bucket privado `progreso`, archivos `{user_id}/{weekKey}_{pose}.jpg` (lunes ISO, igual que
   las sesiones; los antiguos sin `_{pose}` cuentan como frente). Sin tabla de BD; la lista sale de `storage.list()`.
-- **Setup del proyecto Supabase** (una vez): Auth → Email ON y añadir `{{ .Token }}` a la plantilla
-  "Magic Link" (para el código de 6 dígitos); Storage → bucket privado `progreso`; y estas políticas:
-
-  ```sql
-  create policy "progreso select propio" on storage.objects for select to authenticated
-    using (bucket_id = 'progreso' and (storage.foldername(name))[1] = auth.uid()::text);
-  create policy "progreso insert propio" on storage.objects for insert to authenticated
-    with check (bucket_id = 'progreso' and (storage.foldername(name))[1] = auth.uid()::text);
-  create policy "progreso update propio" on storage.objects for update to authenticated
-    using (bucket_id = 'progreso' and (storage.foldername(name))[1] = auth.uid()::text);
-  create policy "progreso delete propio" on storage.objects for delete to authenticated
-    using (bucket_id = 'progreso' and (storage.foldername(name))[1] = auth.uid()::text);
-  ```
+- **Setup del proyecto Supabase**: los pasos están en el [README](README.md#sincronización-opcional). El
+  bucket y sus políticas los crea `supabase/migrations/20261222000200_gym_fotos_progreso.sql`.
 
 ## Catálogo de ejercicios
 

@@ -67,7 +67,7 @@ export function hayFirmasPorRenovar(cache, ahora) {
 export function traducirError(msg = "") {
   const m = String(msg).toLowerCase();
   if (m.includes("failed to fetch") || m.includes("networkerror") || m.includes("load failed") || m.includes("network request failed")) {
-    return "Sin conexión con la nube de fotos";
+    return "Sin conexión con la nube";
   }
   if (m.includes("rate limit")) return "Demasiados intentos, espera un minuto e inténtalo de nuevo";
   if (m.includes("expired") || (m.includes("invalid") && m.includes("otp"))) return "Código incorrecto o vencido, pide uno nuevo";

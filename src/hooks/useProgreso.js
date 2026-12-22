@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { supabase, BUCKET_PROGRESO } from "../lib/supabase.js";
+import { cerrarSesion } from "../lib/cuenta.js";
 import { comprimirImagen } from "../utils/imagen.js";
 import {
   POSES, VIGENCIA_URLS, planificarFirmas, hayFirmasPorRenovar, traducirError,
@@ -7,7 +8,7 @@ import {
 
 export { POSES };
 
-// Estado y acciones de la pestaña Progreso: sesión (código por correo, PWA-friendly)
+// Estado y acciones de la pestaña Progreso: sesión (se entra con lib/cuenta.js)
 // y fotos semanales en Supabase Storage (`{user_id}/{weekKey}_{pose}.jpg`, bucket privado).
 // Las fotos de antes de haber poses (`{weekKey}.jpg`) se leen como "frente".
 export function useProgreso() {
@@ -119,22 +120,6 @@ export function useProgreso() {
     };
   }, [configurado, uid, cargarFotos]);
 
-  // --- Auth por código de un solo uso enviado al correo ---
-  async function enviarCodigo(email) {
-    const { error } = await supabase.auth.signInWithOtp({
-      email,
-      options: { shouldCreateUser: true, emailRedirectTo: window.location.origin },
-    });
-    if (error) throw new Error(traducirError(error.message));
-  }
-
-  async function verificarCodigo(email, codigo) {
-    const { error } = await supabase.auth.verifyOtp({ email, token: codigo.trim(), type: "email" });
-    if (error) throw new Error(traducirError(error.message));
-  }
-
-  const salir = () => supabase.auth.signOut();
-
   // --- Fotos ---
   async function subirFoto(file, weekKey, pose) {
     setSubiendo(true);
@@ -166,7 +151,7 @@ export function useProgreso() {
 
   return {
     configurado, usuario, sesionLista,
-    enviarCodigo, verificarCodigo, salir,
+    salir: cerrarSesion,
     fotos, listo, cargando, errorCarga, reintentar: cargarFotos,
     subiendo, subirFoto, borrarFoto,
   };

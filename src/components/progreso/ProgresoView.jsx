@@ -1,31 +1,27 @@
-import { useState, useRef } from "react";
-import { useGym } from "../../context/GymContext.jsx";
+import { useEffect, useState, useRef } from "react";
+import { useGym, useNube } from "../../context/GymContext.jsx";
 import { useProgreso, POSES } from "../../hooks/useProgreso.js";
 import { getCurrentWeekKey } from "../../utils/fecha.js";
+import IniciarSesion from "../nube/IniciarSesion.jsx";
+import EstadoNube from "../nube/EstadoNube.jsx";
 import Comparador from "./Comparador.jsx";
 
 const card = {
   background: "var(--surface)", border: "1px solid var(--border)",
   borderRadius: 18, padding: 20, boxShadow: "var(--shadow-sm)",
 };
-const inputStyle = {
-  width: "100%", background: "var(--surface-hi)", border: "1px solid var(--border-hi)",
-  borderRadius: 12, color: "var(--text-1)", padding: "13px 14px",
-  fontSize: 16, fontFamily: "'DM Sans', sans-serif", outline: "none", minHeight: 48,
-};
 const btnPrimario = {
   width: "100%", background: "var(--text-1)", color: "var(--bg)",
   border: "none", borderRadius: 12, padding: "14px", minHeight: 48,
   fontSize: 15, fontWeight: 700, fontFamily: "'DM Sans', sans-serif", cursor: "pointer",
 };
-const label = {
-  fontFamily: "'Space Mono', monospace", fontSize: 11, letterSpacing: 1.5,
-  textTransform: "uppercase", color: "var(--text-3)", marginBottom: 8, display: "block",
-};
 
 export default function ProgresoView() {
   const { mostrarToast } = useGym();
+  const { conectar } = useNube();
   const p = useProgreso();
+  // Para que la sincronización se entere si aquí se inicia sesión por primera vez.
+  useEffect(conectar, [conectar]);
 
   return (
     <div style={{ padding: 24, maxWidth: 600, margin: "0 auto" }}>
@@ -39,9 +35,12 @@ export default function ProgresoView() {
       {!p.configurado ? (
         <SinConfigurar />
       ) : !p.sesionLista ? null : !p.usuario ? (
-        <Login p={p} mostrarToast={mostrarToast} />
+        <IniciarSesion mostrarToast={mostrarToast} />
       ) : (
-        <Galeria p={p} mostrarToast={mostrarToast} />
+        <>
+          <EstadoNube />
+          <Galeria p={p} mostrarToast={mostrarToast} />
+        </>
       )}
     </div>
   );
@@ -54,92 +53,18 @@ function SinConfigurar() {
         Falta conectar Supabase ⚙️
       </p>
       <p style={{ fontSize: 14, color: "var(--text-2)", lineHeight: 1.6 }}>
-        Para guardar tus fotos en la nube (gratis y privadas) hay que conectar un proyecto de
-        Supabase una sola vez:
+        Para guardar tus entrenamientos y tus fotos en la nube (gratis y privados) hay que
+        conectar un proyecto de Supabase una sola vez:
       </p>
       <ol style={{ fontSize: 13.5, color: "var(--text-2)", lineHeight: 1.8, marginTop: 10, paddingLeft: 20 }}>
         <li>Crea un proyecto gratis en <b>supabase.com</b></li>
         <li>Copia <b>.env.example</b> como <b>.env.local</b> y pega la URL y la anon key del proyecto</li>
-        <li>Crea el bucket privado <b>progreso</b> con sus políticas (guía en el README/CLAUDE.md)</li>
+        <li>Ejecuta en su editor SQL los archivos de <b>supabase/migrations</b>, en orden</li>
         <li>Reinicia la app</li>
       </ol>
       <p style={{ fontSize: 12.5, color: "var(--text-3)", marginTop: 10 }}>
         El resto de la app funciona normal sin este paso.
       </p>
-    </div>
-  );
-}
-
-function Login({ p, mostrarToast }) {
-  const [email, setEmail] = useState("");
-  const [codigo, setCodigo] = useState("");
-  const [fase, setFase] = useState("email"); // "email" | "codigo"
-  const [ocupado, setOcupado] = useState(false);
-
-  async function enviar() {
-    if (!email.includes("@")) { mostrarToast("Escribe tu correo"); return; }
-    setOcupado(true);
-    try {
-      await p.enviarCodigo(email.trim());
-      setFase("codigo");
-      mostrarToast("Te enviamos un código al correo 📩");
-    } catch (e) { mostrarToast(e.message); }
-    finally { setOcupado(false); }
-  }
-
-  async function verificar() {
-    if (codigo.trim().length < 6) { mostrarToast("El código tiene 6 dígitos"); return; }
-    setOcupado(true);
-    try {
-      await p.verificarCodigo(email.trim(), codigo);
-      mostrarToast("¡Dentro! 🎉");
-    } catch (e) { mostrarToast(e.message); }
-    finally { setOcupado(false); }
-  }
-
-  return (
-    <div style={card}>
-      <p style={{ fontSize: 15, fontWeight: 700, color: "var(--text-1)", marginBottom: 6 }}>
-        Inicia sesión para tus fotos 🔒
-      </p>
-      <p style={{ fontSize: 13.5, color: "var(--text-3)", marginBottom: 16, lineHeight: 1.5 }}>
-        Solo la primera vez: te enviamos un código al correo y tu sesión queda guardada.
-        Tus fotos son privadas.
-      </p>
-      {fase === "email" ? (
-        <>
-          <label style={label} htmlFor="prog-email">Tu correo</label>
-          <input
-            id="prog-email" type="email" inputMode="email" autoComplete="email"
-            value={email} onChange={(e) => setEmail(e.target.value)}
-            placeholder="tu@correo.com" style={inputStyle}
-            onKeyDown={(e) => e.key === "Enter" && enviar()}
-          />
-          <button onClick={enviar} disabled={ocupado} style={{ ...btnPrimario, marginTop: 12, opacity: ocupado ? 0.6 : 1 }}>
-            {ocupado ? "Enviando…" : "Enviarme el código →"}
-          </button>
-        </>
-      ) : (
-        <>
-          <label style={label} htmlFor="prog-codigo">Código de 6 dígitos (enviado a {email})</label>
-          <input
-            id="prog-codigo" type="text" inputMode="numeric" autoComplete="one-time-code"
-            value={codigo} onChange={(e) => setCodigo(e.target.value.replace(/\D/g, "").slice(0, 6))}
-            placeholder="123456"
-            style={{ ...inputStyle, fontFamily: "'Space Mono', monospace", letterSpacing: 6, textAlign: "center", fontSize: 20 }}
-            onKeyDown={(e) => e.key === "Enter" && verificar()}
-          />
-          <button onClick={verificar} disabled={ocupado} style={{ ...btnPrimario, marginTop: 12, opacity: ocupado ? 0.6 : 1 }}>
-            {ocupado ? "Verificando…" : "Entrar"}
-          </button>
-          <button
-            onClick={() => { setFase("email"); setCodigo(""); }}
-            style={{ background: "none", border: "none", color: "var(--text-3)", fontSize: 13, marginTop: 12, cursor: "pointer", width: "100%", padding: 8 }}
-          >
-            ← usar otro correo o pedir otro código
-          </button>
-        </>
-      )}
     </div>
   );
 }

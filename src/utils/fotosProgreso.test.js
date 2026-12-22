@@ -83,9 +83,9 @@ describe("hayFirmasPorRenovar", () => {
 
 describe("traducirError", () => {
   it("traduce los fallos de red de cada navegador", () => {
-    expect(traducirError("Failed to fetch")).toBe("Sin conexión con la nube de fotos");
-    expect(traducirError("NetworkError when attempting to fetch resource.")).toBe("Sin conexión con la nube de fotos");
-    expect(traducirError("Load failed")).toBe("Sin conexión con la nube de fotos");
+    expect(traducirError("Failed to fetch")).toBe("Sin conexión con la nube");
+    expect(traducirError("NetworkError when attempting to fetch resource.")).toBe("Sin conexión con la nube");
+    expect(traducirError("Load failed")).toBe("Sin conexión con la nube");
   });
   it("conserva las traducciones que ya había", () => {
     expect(traducirError("Bucket not found")).toBe("Falta crear el bucket 'progreso' en Supabase");

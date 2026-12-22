@@ -34,10 +34,15 @@ function MediaGif({ ej }) {
 // Detalle de un ejercicio del catálogo: GIF, músculos y pasos en español.
 // Recibe `ejercicio` (objeto del índice) o `catalogoId` (se busca en el índice).
 // Los pasos y músculos secundarios llegan aparte (catalogo-detalles, bajo demanda).
-export default function EjercicioDetalle({ ejercicio, catalogoId, onClose, onUsar, onDesvincular }) {
+// Desde la guía de hoy, además: `titulo` (el nombre que tiene en la rutina), `objetivo`
+// ("3 × 8 reps") y `navegacion` ({ texto, onAnterior, onSiguiente }).
+export default function EjercicioDetalle({ ejercicio, catalogoId, titulo, objetivo, navegacion, onClose, onUsar, onDesvincular }) {
   const { lista, cargando, error, reintentar } = useCatalogo();
   const ej = ejercicio || (lista && lista.find((e) => e.id === catalogoId)) || null;
   const detalle = useDetalleCatalogo(ej?.id);
+  const nombre = titulo || (ej ? nombreES(ej) : "Ejercicio");
+  // Con título propio, debajo va el nombre del catálogo; si no, el original en inglés.
+  const subtitulo = ej && (titulo ? nombreES(ej) : ej.nameEs && ej.name);
   // Escape, botón atrás de Android, foco atrapado y scroll del fondo bloqueado.
   const overlayRef = useOverlay(onClose);
 
@@ -48,15 +53,15 @@ export default function EjercicioDetalle({ ejercicio, catalogoId, onClose, onUsa
       className={styles.overlay}
       role="dialog"
       aria-modal="true"
-      aria-label={ej ? `Cómo hacer ${nombreES(ej)}` : "Detalle del ejercicio"}
+      aria-label={ej || titulo ? `Cómo hacer ${nombre}` : "Detalle del ejercicio"}
       tabIndex={-1}
     >
       <div className={styles.header}>
         <button className="icon-btn" onClick={onClose} aria-label="Volver">←</button>
         <div style={{ flex: 1, minWidth: 0 }}>
-          <p className={styles.titulo}>{ej ? nombreES(ej) : "Ejercicio"}</p>
-          {ej?.nameEs && (
-            <p style={{ fontSize: 11, color: "var(--text-3)", marginTop: 2 }}>{ej.name}</p>
+          <p className={styles.titulo}>{nombre}</p>
+          {subtitulo && subtitulo !== nombre && (
+            <p style={{ fontSize: 11, color: "var(--text-3)", marginTop: 2 }}>{subtitulo}</p>
           )}
         </div>
       </div>
@@ -80,6 +85,9 @@ export default function EjercicioDetalle({ ejercicio, catalogoId, onClose, onUsa
             </div>
 
             <div className={styles.tags}>
+              {objetivo && (
+                <span className="tag" style={{ background: "var(--text-1)", color: "var(--bg)" }}>{objetivo}</span>
+              )}
               <span className="tag" style={{ background: "var(--surface-hi)", color: "var(--text-2)" }}>
                 {grupoES(ej.bodyPart)}
               </span>
@@ -123,6 +131,18 @@ export default function EjercicioDetalle({ ejercicio, catalogoId, onClose, onUsa
           </>
         )}
       </div>
+
+      {navegacion && (
+        <div className={styles.pie + " " + styles.nav}>
+          <button className={styles.navBtn} onClick={navegacion.onAnterior || undefined} disabled={!navegacion.onAnterior}>
+            ← anterior
+          </button>
+          <span className={styles.navTexto}>{navegacion.texto}</span>
+          <button className={styles.navBtn} onClick={navegacion.onSiguiente || undefined} disabled={!navegacion.onSiguiente}>
+            siguiente →
+          </button>
+        </div>
+      )}
 
       {ej && onUsar && (
         <div className={styles.pie}>

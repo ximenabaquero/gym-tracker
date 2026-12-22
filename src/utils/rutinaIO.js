@@ -1,12 +1,16 @@
 // Importar / exportar la rutina desde CSV o Excel (.xlsx).
-// Modelo destino: { [DÍA]: { label, color, ejercicios: [{ nombre, series, reps }] } }
+// Modelo destino: `Routine` (esquemaV2.js).
 //
 // Columnas esperadas (encabezado en la 1ª fila, tolerante a acentos/mayúsculas/orden):
 //   requeridas: dia, ejercicio, series, reps
-//   opcionales: etiqueta (nombre del día), color (#RRGGBB)
+//   opcionales: etiqueta (nombre del día), color (#RRGGBB), calentamiento
+//   id, catalogoId: los pone la exportación. `id` es la `exerciseKey` del ejercicio, a la que
+//   va unido el historial: es lo que permite exportar, editar en Excel y volver a importar
+//   sin perderlo. Los nombres de columna no cambian, para que valgan los archivos de antes.
 
 import { DIAS, COLORES_PRESET } from "../constants/rutina.js";
 import { nuevoId } from "./id.js";
+import { LABEL_DESCANSO, COLOR_DESCANSO, crearRutina, diaDeRutina } from "./esquemaV2.js";
 
 // --- Normalización ---
 function norm(s) {
@@ -22,6 +26,8 @@ const HEADER_ALIASES = {
   calentamiento: "calentamiento", cal: "calentamiento", warmup: "calentamiento",
   etiqueta: "etiqueta", label: "etiqueta", grupo: "etiqueta", nombredia: "etiqueta",
   color: "color", colour: "color",
+  id: "id",
+  catalogoid: "catalogoId",
 };
 
 // Alias de día -> canónico (norm quita acentos: miércoles->miercoles, sábado->sabado)
@@ -93,53 +99,109 @@ function parseCSV(text) {
   });
 }
 
-// --- Filas -> rutina ---
-function filasARutina(filas) {
-  const rutina = {};
-  DIAS.forEach((d) => { rutina[d] = { label: "Descanso 🛌", color: "#A0A0B0", ejercicios: [] }; });
+// Solo se aceptan ids con la forma de los nuestros: una columna "id" ajena (1, 2, 3…) no
+// debe acabar en las claves del historial.
+const idValido = (v) => {
+  const s = String(v ?? "").trim();
+  return /^ej_[A-Za-z0-9-]{1,40}$/.test(s) ? s : null;
+};
 
-  const labelDado = {}, colorDado = {};
-  let total = 0, saltadas = 0;
+// Excel convierte "0025" en 25: se le devuelven los ceros.
+const catalogoIdValido = (v) => {
+  const s = String(v ?? "").trim();
+  return /^\d{1,4}$/.test(s) ? s.padStart(4, "0") : null;
+};
+
+// Da su clave a cada ejercicio importado, reutilizando la del que ya existía siempre que se
+// pueda: con una nueva, su historial seguiría guardado pero dejaría de verse.
+//   1. la del archivo (una fila duplicada en Excel la repite: solo vale la primera vez);
+//   2. mismo nombre y mismo día que en la rutina actual;
+//   3. mismo nombre en otro día (se movió).
+// Van en pasadas separadas para que una fila movida no se quede con la clave de otra que
+// sigue en su sitio.
+function reconciliarClaves(entradas, rutinaActual) {
+  const usadas = new Set();
+  const actuales = (rutinaActual?.days ?? []).flatMap((d) =>
+    d.exercises.map((e) => ({ dia: d.weekday, ej: e, nombre: norm(e.name) })));
+  const asignar = (x, clave) => { x.clave = clave; usadas.add(clave); };
+
+  for (const x of entradas) if (x.claveArchivo && !usadas.has(x.claveArchivo)) asignar(x, x.claveArchivo);
+  for (const mismoDia of [true, false]) {
+    for (const x of entradas) {
+      if (x.clave) continue;
+      const previo = actuales.find((a) =>
+        !usadas.has(a.ej.exerciseKey) && a.nombre === norm(x.datos.name) && (!mismoDia || a.dia === x.dia));
+      if (previo) asignar(x, previo.ej.exerciseKey);
+    }
+  }
+  for (const x of entradas) {
+    if (!x.clave) asignar(x, nuevoId());
+    // Lo que el archivo no trae (descanso, incremento…) se conserva de la rutina actual, y
+    // también el vínculo al catálogo si no hay columna para él.
+    const previo = actuales.find((a) => a.ej.exerciseKey === x.clave)?.ej;
+    x.ejercicio = {
+      ...previo, ...x.datos, exerciseKey: x.clave,
+      libraryId: x.sinColumnaCatalogo ? previo?.libraryId : x.datos.libraryId,
+    };
+  }
+}
+
+// --- Filas -> rutina ---
+function filasARutina(filas, rutinaActual) {
+  const etiquetas = {}, colores = {};
+  const entradas = [];
+  let saltadas = 0;
 
   for (const fila of filas) {
     const diaRaw = pick(fila, "dia");
     const ejercicio = pick(fila, "ejercicio");
-    const canonDia = DIA_ALIASES[norm(diaRaw)];
-    const nombre = String(ejercicio ?? "").trim();
-    if (!canonDia || !nombre) { if (diaRaw || ejercicio) saltadas++; continue; }
+    const dia = DIA_ALIASES[norm(diaRaw)];
+    const name = String(ejercicio ?? "").trim();
+    if (!dia || !name) { if (diaRaw || ejercicio) saltadas++; continue; }
 
-    const series = clampInt(pick(fila, "series"), 3, 1, 10);
-    const reps = clampInt(pick(fila, "reps"), 12, 1, 100);
-    const cal = clampInt(pick(fila, "calentamiento"), 0, 0, Math.max(0, series - 1));
-    const dc = rutina[canonDia];
-    const ej = { id: nuevoId(), nombre, series, reps };
-    if (cal > 0) ej.calentamiento = cal; // solo si aporta algo, para no ensuciar la rutina
-    dc.ejercicios.push(ej);
-    total++;
+    const targetSets = clampInt(pick(fila, "series"), 3, 1, 10);
+    const targetReps = clampInt(pick(fila, "reps"), 12, 1, 100);
+    const warmupSets = clampInt(pick(fila, "calentamiento"), 0, 0, Math.max(0, targetSets - 1));
+    const catalogo = pick(fila, "catalogoId");
+    entradas.push({
+      dia,
+      datos: { name, targetSets, targetReps, warmupSets, libraryId: catalogoIdValido(catalogo) },
+      claveArchivo: idValido(pick(fila, "id")),
+      sinColumnaCatalogo: catalogo === undefined,
+    });
 
-    const etiqueta = pick(fila, "etiqueta");
-    if (etiqueta && String(etiqueta).trim()) { dc.label = String(etiqueta).trim(); labelDado[canonDia] = true; }
-    const color = pick(fila, "color");
-    if (color && esHex(color)) { dc.color = String(color).trim(); colorDado[canonDia] = true; }
+    const etiqueta = String(pick(fila, "etiqueta") ?? "").trim();
+    if (etiqueta) etiquetas[dia] = etiqueta;
+    const color = String(pick(fila, "color") ?? "").trim();
+    if (color && esHex(color)) colores[dia] = color;
   }
 
-  if (!total) {
+  if (!entradas.length) {
     throw new Error("No encontré ejercicios válidos. Revisa que el archivo tenga columnas: dia, ejercicio, series, reps.");
   }
 
-  // Días con ejercicios pero sin etiqueta/color explícitos -> valores por defecto
-  DIAS.forEach((d, i) => {
-    if (rutina[d].ejercicios.length > 0) {
-      if (!labelDado[d]) rutina[d].label = "Entreno 💪";
-      if (!colorDado[d]) rutina[d].color = COLORES_PRESET[i % COLORES_PRESET.length];
-    }
-  });
+  reconciliarClaves(entradas, rutinaActual);
 
-  return { rutina, total, saltadas };
+  const days = DIAS.map((weekday, i) => {
+    const exercises = entradas.filter((x) => x.dia === weekday).map((x) => x.ejercicio);
+    // Un día con ejercicios pero sin etiqueta o color en el archivo recibe unos por defecto.
+    const entreno = exercises.length > 0;
+    return {
+      id: diaDeRutina(rutinaActual, weekday)?.id,
+      weekday,
+      label: etiquetas[weekday] ?? (entreno ? "Entreno 💪" : LABEL_DESCANSO),
+      color: colores[weekday] ?? (entreno ? COLORES_PRESET[i % COLORES_PRESET.length] : COLOR_DESCANSO),
+      exercises,
+    };
+  });
+  // Sigue siendo la misma rutina, con otro contenido.
+  return { rutina: crearRutina({ ...rutinaActual, days }), total: entradas.length, saltadas };
 }
 
 // --- API pública ---
-export async function parseArchivoRutina(file) {
+// `rutinaActual`: la rutina guardada, para que los ejercicios que ya existían conserven su
+// clave (y con ella su historial). En el onboarding todavía no hay.
+export async function parseArchivoRutina(file, { rutinaActual } = {}) {
   const nombre = (file.name || "").toLowerCase();
   if (nombre.endsWith(".xlsx") || nombre.endsWith(".xls")) {
     const buf = await file.arrayBuffer();
@@ -147,10 +209,10 @@ export async function parseArchivoRutina(file) {
     const wb = XLSX.read(buf, { type: "array" });
     const sheet = wb.Sheets[wb.SheetNames[0]];
     const filas = XLSX.utils.sheet_to_json(sheet, { defval: "" });
-    return filasARutina(filas);
+    return filasARutina(filas, rutinaActual);
   }
   const text = await file.text();
-  return filasARutina(parseCSV(text));
+  return filasARutina(parseCSV(text), rutinaActual);
 }
 
 function csvCell(v) {
@@ -172,16 +234,21 @@ export function descargar(texto, filename, mime = "text/csv;charset=utf-8") {
   URL.revokeObjectURL(url);
 }
 
-export function exportarRutinaCSV(rutina) {
-  const encabezado = ["dia", "etiqueta", "color", "ejercicio", "series", "reps", "calentamiento"];
+export function rutinaACSV(rutina) {
+  const encabezado = ["dia", "etiqueta", "color", "ejercicio", "series", "reps", "calentamiento", "id", "catalogoId"];
   const lineas = [encabezado.join(",")];
-  DIAS.forEach((d) => {
-    const info = rutina[d];
-    (info?.ejercicios || []).forEach((e) => {
-      lineas.push([d, info.label, info.color, e.nombre, e.series, e.reps, e.calentamiento || 0].map(csvCell).join(","));
-    });
-  });
-  descargar(lineas.join("\r\n"), "rutina.csv");
+  for (const d of rutina.days) {
+    for (const e of d.exercises) {
+      lineas.push([
+        d.weekday, d.label, d.color, e.name, e.targetSets, e.targetReps, e.warmupSets, e.exerciseKey, e.libraryId,
+      ].map(csvCell).join(","));
+    }
+  }
+  return lineas.join("\r\n");
+}
+
+export function exportarRutinaCSV(rutina) {
+  descargar(rutinaACSV(rutina), "rutina.csv");
 }
 
 export function descargarPlantilla() {

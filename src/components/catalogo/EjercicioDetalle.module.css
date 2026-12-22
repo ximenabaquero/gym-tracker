@@ -99,3 +99,19 @@
   font-weight: 700;
   cursor: pointer;
 }
+
+/* Pasar de un ejercicio de hoy al siguiente sin volver a la lista */
+.nav { display: flex; align-items: center; gap: 10px; }
+.navBtn {
+  flex: 1;
+  min-height: 46px;
+  border-radius: 12px;
+  border: 1px solid var(--border-hi);
+  background: var(--surface-hi);
+  color: var(--text-1);
+  font-size: 14px;
+  font-family: 'DM Sans', sans-serif;
+  cursor: pointer;
+}
+.navBtn:disabled { opacity: 0.35; cursor: default; }
+.navTexto { font-size: 13px; color: var(--text-3); white-space: nowrap; }

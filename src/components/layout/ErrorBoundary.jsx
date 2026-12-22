@@ -1,5 +1,5 @@
 import { Component } from "react";
-import { generarRespaldo } from "../../utils/respaldo.js";
+import { respaldoDeEmergencia } from "../../utils/respaldo.js";
 import { descargar } from "../../utils/rutinaIO.js";
 import styles from "./ErrorBoundary.module.css";
 
@@ -10,15 +10,6 @@ import styles from "./ErrorBoundary.module.css";
 // A propósito NO usa useGym(): si lo que falló fue el propio provider, el contexto
 // no sirve. Lee localStorage directo, que es la fuente de verdad de todos modos.
 // Por el mismo motivo se pone POR ENCIMA de <GymProvider> en App.jsx.
-
-function leerJSON(clave, porDefecto) {
-  try {
-    const raw = localStorage.getItem(clave);
-    return raw == null ? porDefecto : JSON.parse(raw);
-  } catch {
-    return porDefecto;
-  }
-}
 
 function leerCrudo(clave, porDefecto) {
   try {
@@ -53,16 +44,7 @@ export default class ErrorBoundary extends Component {
 
   descargarRespaldo = () => {
     try {
-      const respaldo = generarRespaldo({
-        rutina: leerJSON("gym_rutina", {}),
-        registros: leerJSON("gym_registros", {}),
-        prefs: {
-          tema: leerCrudo("gym_theme", "dark"),
-          timerAuto: leerJSON("gym_timer_auto", true),
-          sonido: leerJSON("gym_sonido", true),
-          nombre: leerCrudo("gym_nombre", "XIME"),
-        },
-      });
+      const respaldo = respaldoDeEmergencia();
       const fecha = new Date().toISOString().slice(0, 10);
       descargar(JSON.stringify(respaldo, null, 2), `xime-respaldo-emergencia-${fecha}.json`, "application/json");
       this.setState({ descargado: true });

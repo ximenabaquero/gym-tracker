@@ -4,6 +4,7 @@ import { TABBAR_H, TIMER_PANEL_H } from "./constants/layout.js";
 import ErrorBoundary from "./components/layout/ErrorBoundary.jsx";
 import Toast from "./components/layout/Toast.jsx";
 import Header from "./components/layout/Header.jsx";
+import AvisoGuardado from "./components/layout/AvisoGuardado.jsx";
 import TabBar from "./components/layout/TabBar.jsx";
 import TimerPanel from "./components/layout/TimerPanel.jsx";
 import TrackerView from "./components/tracker/TrackerView.jsx";
@@ -37,6 +38,7 @@ function AppContent() {
       <>
       <Toast />
       <Header />
+      <AvisoGuardado />
 
       {vista === "historial" && (
         <div style={{ paddingBottom: bottomGap }}>

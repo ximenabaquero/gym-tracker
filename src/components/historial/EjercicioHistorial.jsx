@@ -15,11 +15,11 @@ const MAX_SEMANAS = 520;
 // Historial completo de UN ejercicio: sin el tope de 8 semanas de la vista principal.
 // Se abre desde el historial (fila de progresión o fila de récord).
 export default function EjercicioHistorial({ ejercicio, dia, color, onClose }) {
-  const { registros, tema, semanaActualKey } = useGym();
+  const { estado, tema, semanaActualKey } = useGym();
   const overlayRef = useOverlay(onClose);
   const cTxt = textoColor(color, tema);
 
-  const prog = useMemo(() => progresionEjercicio(registros, ejercicio.id), [registros, ejercicio.id]);
+  const prog = useMemo(() => progresionEjercicio(estado, ejercicio.exerciseKey), [estado, ejercicio.exerciseKey]);
   const deltas = useMemo(() => deltasDePeso(prog.semanas), [prog.semanas]);
 
   // Serie continua semana a semana (con huecos en null) para que el gráfico
@@ -47,15 +47,15 @@ export default function EjercicioHistorial({ ejercicio, dia, color, onClose }) {
       className={styles.overlay}
       role="dialog"
       aria-modal="true"
-      aria-label={`Historial de ${ejercicio.nombre}`}
+      aria-label={`Historial de ${ejercicio.name}`}
       tabIndex={-1}
     >
       <div className={styles.header}>
         <button className="icon-btn" onClick={onClose} aria-label="Volver al historial">←</button>
         <div style={{ flex: 1, minWidth: 0 }}>
-          <p className={styles.titulo}>{ejercicio.nombre}</p>
+          <p className={styles.titulo}>{ejercicio.name}</p>
           <p className={styles.subtitulo} style={{ color: cTxt }}>
-            {dia} · {ejercicio.series} × {ejercicio.reps} reps
+            {dia} · {ejercicio.targetSets} × {ejercicio.targetReps} reps
           </p>
         </div>
       </div>

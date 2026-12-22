@@ -11,21 +11,23 @@ const EjercicioHistorial = lazy(() => import("./EjercicioHistorial.jsx"));
 
 export default function HistorialView() {
   const {
-    rutina, registros, tema, semanaActualKey, irASemana, irAVista, setDiaActivo,
+    estado, rutina, tema, semanaActualKey, irASemana, irAVista, setDiaActivo,
     indiceMaxPesos, records,
   } = useGym();
   const weeks = useMemo(() => getWeeksBefore(semanaActualKey, 8), [semanaActualKey]);
   const [semanaIdx, setSemanaIdx] = useState(weeks.length - 1);
   const semanaActual = weeks[semanaIdx];
+  // Cada día como fue entonces, no según la rutina de ahora.
+  const dias = useMemo(() => almacen.vistaDeSemana(estado, semanaActual), [estado, semanaActual]);
 
   // Récords ordenados por lo más reciente primero: lo que se acaba de batir es lo
   // que motiva. Solo salen los ejercicios que siguen en la rutina, porque el nombre
-  // se lee de ahí (el récord en sí no se pierde: va por id y vuelve si se recupera).
+  // se lee de ahí (el récord en sí no se pierde: va por clave y vuelve si se recupera).
   const listaRecords = useMemo(() => {
     const info = {};
-    DIAS.forEach((d) => (rutina[d]?.ejercicios || []).forEach((e) => {
-      info[e.id] = { ejercicio: e, dia: d, color: rutina[d]?.color || "#888" };
-    }));
+    for (const d of rutina.days) {
+      for (const e of d.exercises) info[e.exerciseKey] = { ejercicio: e, dia: d.weekday, color: d.color };
+    }
     return Object.entries(records)
       .filter(([ejId]) => info[ejId])
       .map(([ejId, r]) => ({ ejId, ...r, ...info[ejId] }))
@@ -81,15 +83,14 @@ export default function HistorialView() {
         </p>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(7, 1fr)", gap: 6 }}>
           {DIAS.map((dia) => {
-            const ejs = rutina[dia]?.ejercicios || [];
-            const color = rutina[dia]?.color || "#888";
-            if (!ejs.length) return (
+            const { exercises, color } = dias[dia];
+            if (!exercises.length) return (
               <div key={dia} style={{ textAlign: "center" }}>
                 <div style={{ width: "100%", aspectRatio: "1", borderRadius: 10, background: "var(--surface)", border: "1px solid var(--border)" }} />
                 <span style={{ fontSize: 10, color: "var(--text-faint)", fontFamily: "'Space Mono', monospace" }}>{dia.slice(0, 3)}</span>
               </div>
             );
-            const prog = almacen.progresoDeDia(registros, semanaActual, dia, rutina);
+            const prog = almacen.progresoDeDia(dias[dia]);
             const pct = prog && prog.total ? prog.hechas / prog.total : 0;
             return (
               <button
@@ -126,7 +127,7 @@ export default function HistorialView() {
               <button
                 key={r.ejId}
                 onClick={() => setDetalle({ ejercicio: r.ejercicio, dia: r.dia, color: r.color })}
-                aria-label={`Ver el historial de ${r.ejercicio.nombre}`}
+                aria-label={`Ver el historial de ${r.ejercicio.name}`}
                 style={{
                   display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12,
                   padding: "12px 16px", width: "100%", textAlign: "left", cursor: "pointer",
@@ -136,7 +137,7 @@ export default function HistorialView() {
               >
                 <div style={{ minWidth: 0 }}>
                   <p style={{ fontSize: 14, color: "var(--text-1)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                    {r.ejercicio.nombre}
+                    {r.ejercicio.name}
                   </p>
                   <p style={{ fontSize: 11, color: "var(--text-3)", marginTop: 2, fontFamily: "'Space Mono', monospace" }}>
                     <span style={{ color: textoColor(r.color, tema) }}>{r.dia.slice(0, 3)}</span>
@@ -147,7 +148,7 @@ export default function HistorialView() {
                 <span
                   className="pr-badge"
                   style={{ flexShrink: 0, fontSize: 13, padding: "5px 11px" }}
-                  aria-label={`Récord de ${r.ejercicio.nombre}: ${r.peso} kilos`}
+                  aria-label={`Récord de ${r.ejercicio.name}: ${r.peso} kilos`}
                 >
                   {r.peso} kg
                 </span>
@@ -161,22 +162,21 @@ export default function HistorialView() {
       <p style={{ fontFamily: "'Space Mono', monospace", fontSize: 11, letterSpacing: 2, color: "var(--text-3)", marginBottom: 12, textTransform: "uppercase" }}>
         Progresión de peso (8 semanas)
       </p>
-      {DIAS.filter((d) => rutina[d]?.ejercicios?.length > 0).map((dia) => {
-        const color = rutina[dia].color;
+      {rutina.days.filter((d) => d.exercises.length > 0).map(({ weekday: dia, label, color, exercises }) => {
         const cTxt = textoColor(color, tema);
         return (
           <div key={dia} style={{ background: "var(--surface)", borderRadius: 16, padding: "16px 18px", marginBottom: 12, border: "1px solid var(--border)", boxShadow: "var(--shadow-sm)" }}>
             <p style={{ fontSize: 11, fontFamily: "'Space Mono', monospace", color: cTxt, letterSpacing: 1, marginBottom: 12, textTransform: "uppercase", fontWeight: 700 }}>
-              {dia} — {rutina[dia].label}
+              {dia} — {label}
             </p>
-            {rutina[dia].ejercicios.map((ej) => {
-              const vals = weeks.map((w) => almacen.maxPesoDe(indiceMaxPesos, w, ej.id));
+            {exercises.map((ej) => {
+              const vals = weeks.map((w) => almacen.maxPesoDe(indiceMaxPesos, w, ej.exerciseKey));
               const lastVal = vals.filter((v) => v !== null).slice(-1)[0];
               return (
                 <button
-                  key={ej.id || ej.nombre}
+                  key={ej.exerciseKey}
                   onClick={() => setDetalle({ ejercicio: ej, dia, color })}
-                  aria-label={`Ver el historial completo de ${ej.nombre}`}
+                  aria-label={`Ver el historial completo de ${ej.name}`}
                   style={{
                     display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12,
                     width: "100%", textAlign: "left", cursor: "pointer",
@@ -185,7 +185,7 @@ export default function HistorialView() {
                   }}
                 >
                   <div style={{ minWidth: 0 }}>
-                    <p style={{ fontSize: 14, color: "var(--text-1)" }}>{ej.nombre}</p>
+                    <p style={{ fontSize: 14, color: "var(--text-1)" }}>{ej.name}</p>
                     <p style={{ fontSize: 12, color: "var(--text-3)", marginTop: 2 }}>
                       {lastVal != null ? lastVal + " kg max" : "sin datos"}
                     </p>
@@ -200,10 +200,7 @@ export default function HistorialView() {
 
       {/* Notas de esa semana */}
       {(() => {
-        const notes = DIAS
-          .filter((d) => rutina[d]?.ejercicios?.length > 0)
-          .map((d) => ({ dia: d, nota: almacen.notaDeDia(registros, semanaActual, d) }))
-          .filter((x) => x.nota);
+        const notes = DIAS.map((d) => ({ dia: d, nota: dias[d].notes })).filter((x) => x.nota);
         if (!notes.length) return null;
         return (
           <div style={{ marginTop: 16 }}>
@@ -212,7 +209,7 @@ export default function HistorialView() {
             </p>
             {notes.map(({ dia, nota }) => (
               <div key={dia} style={{ background: "var(--surface)", borderRadius: 12, padding: "12px 16px", marginBottom: 8, border: "1px solid var(--border)" }}>
-                <p style={{ fontSize: 10, color: textoColor(rutina[dia]?.color, tema), fontFamily: "'Space Mono', monospace", letterSpacing: 1, marginBottom: 5, fontWeight: 700 }}>
+                <p style={{ fontSize: 10, color: textoColor(dias[dia].color, tema), fontFamily: "'Space Mono', monospace", letterSpacing: 1, marginBottom: 5, fontWeight: 700 }}>
                   {dia}
                 </p>
                 <p style={{ fontSize: 14, color: "var(--text-2)", lineHeight: 1.5 }}>{nota}</p>

@@ -34,8 +34,9 @@ import { chromium } from 'file:///C:/Users/sarax/AppData/Roaming/npm/node_module
 ## Flujos que vale la pena manejar
 
 1. Editor → añadir ejercicio (manual o del catálogo) → guardar → registrar peso en "Hoy" →
-   renombrar en el editor → confirmar que el historial se conserva (migración por `id`).
-2. `localStorage.getItem('gym_rutina')` tras guardar para verificar persistencia de campos.
+   renombrar en el editor → confirmar que el historial se conserva (va por `exerciseKey`).
+2. El estado guardado: `expandirEstado(localStorage.getItem('gym_tracker_state'))`, importando
+   `src/utils/compactoV2.js` desde el script (en disco va comprimido).
 3. Offline: `context.setOffline(true)` + reload — la app carga desde el SW (solo en build de
    producción/preview; el SW no corre en `npm run dev`).
 

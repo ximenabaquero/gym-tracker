@@ -1,6 +1,7 @@
 import { useState, lazy, Suspense } from "react";
 import { useGym } from "../../context/GymContext.jsx";
 import { textoColor } from "../../utils/color.js";
+import { fmtMeta } from "../../utils/formato.js";
 import styles from "./Header.module.css";
 
 // El catálogo (y su JSON de ~1 MB) solo se descarga al abrir el explorador.
@@ -9,11 +10,10 @@ const CatalogoModal = lazy(() => import("../catalogo/CatalogoModal.jsx"));
 export default function Header() {
   const [catalogoAbierto, setCatalogoAbierto] = useState(false);
   const {
-    rutina, diaActivo, semana, streak, tema, setTema, nombre,
+    dias, ajustes, diaActivo, semana, streak, tema, setTema, nombre,
     vista, esSemanaActual, irSemana, volverASemanaActual,
   } = useGym();
-  const diaData = rutina[diaActivo];
-  const brandColor = textoColor(diaData?.color, tema);
+  const brandColor = textoColor(dias[diaActivo].color, tema);
   const navSemana = vista === "tracker";
 
   return (
@@ -26,7 +26,7 @@ export default function Header() {
             </span>
             <span className={styles.subtitle}>gym tracker</span>
             {streak > 0 && (
-              <span className={styles.streak} title="Semanas consecutivas con 3+ días completados">
+              <span className={styles.streak} title={`Semanas seguidas completando ${fmtMeta(ajustes.weeklyGoalDays)}`}>
                 🔥 {streak}
               </span>
             )}

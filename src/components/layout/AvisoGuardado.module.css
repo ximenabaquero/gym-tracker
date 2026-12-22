@@ -1,0 +1,23 @@
+.aviso {
+  max-width: 552px;
+  margin: 16px auto 0;
+  width: calc(100% - 48px);
+  background: var(--surface);
+  border: 1px solid var(--neg);
+  border-radius: 14px;
+  padding: 14px 16px;
+}
+.titulo { font-size: 14px; font-weight: 700; color: var(--text-1); }
+.texto { font-size: 13px; color: var(--text-2); line-height: 1.5; margin: 4px 0 12px; }
+.btn {
+  width: 100%;
+  min-height: 44px;
+  background: var(--text-1);
+  color: var(--bg);
+  border: none;
+  border-radius: 12px;
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 700;
+  font-family: 'DM Sans', sans-serif;
+}

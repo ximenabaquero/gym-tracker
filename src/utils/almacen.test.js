@@ -1,392 +1,440 @@
 import { describe, it, expect } from "vitest";
 import * as almacen from "./almacen.js";
-import { claveRegistro, claveNota } from "./registros.js";
+import { crearSesion } from "./esquemaV2.js";
+import { estadoDe, ctxDe } from "./estado.testutil.js";
+import { addDiasKey } from "./fecha.js";
 
 const W = "2026-07-13";
 const W_ANT = "2026-07-06";
 const EJ = "ej_a";
+const DIA = "MARTES";
+const ctx = ctxDe(W, DIA);
+const ctxAnt = ctxDe(W_ANT, DIA);
 
-const datosBase = () => ({
-  [claveRegistro(W, EJ, 0, "peso")]: "60",
-  [claveRegistro(W, EJ, 0, "check")]: true,
-  [claveRegistro(W, EJ, 1, "peso")]: "62.5",
-  [claveRegistro(W_ANT, EJ, 0, "peso")]: "55",
-  [claveNota(W, "MARTES")]: "buen día",
-  [claveRegistro(W_ANT, "ej_otro", 0, "peso")]: "40",
+const mapa = (series = 4, extra = {}) => ({
+  MARTES: { label: "Lower", color: "#f00", ejercicios: [
+    { id: EJ, nombre: "Hip Thrust", series, reps: 10, ...extra },
+    { id: "ej_otro", nombre: "Otro", series: 1, reps: 10 },
+  ] },
+  JUEVES: { label: "Upper", color: "#00f", ejercicios: [{ id: "ej_c", nombre: "Remo", series: 2, reps: 10 }] },
 });
+const soloUno = (series, extra) => {
+  const m = mapa(series, extra);
+  m.MARTES.ejercicios.pop();
+  return m;
+};
+
+// 60 (hecha) y 62.5 esta semana; 55 la anterior; una nota.
+function base(m = mapa()) {
+  let e = estadoDe(m);
+  e = almacen.conPeso(e, ctxAnt, EJ, 0, "55");
+  if (m.MARTES.ejercicios.length > 1) e = almacen.conPeso(e, ctxAnt, "ej_otro", 0, "40");
+  e = almacen.conPeso(e, ctx, EJ, 0, "60");
+  e = almacen.conSeriesMarcadasHasta(e, ctx, EJ, 0);
+  e = almacen.conPeso(e, ctx, EJ, 1, "62.5");
+  return almacen.conNota(e, ctx, "buen día");
+}
+const vista = (e, semana = W, dia = DIA) => almacen.vistaDeDia(e, semana, dia);
+const ej = (e, semana = W, clave = EJ) => vista(e, semana).exercises.find((x) => x.exerciseKey === clave);
+const serie = (e, i, semana = W) => ej(e, semana).sets[i];
 
 describe("lecturas", () => {
-  const d = datosBase();
+  const e = base();
 
-  it("pesoDeSerie devuelve el peso o cadena vacía", () => {
-    expect(almacen.pesoDeSerie(d, W, EJ, 0)).toBe("60");
-    expect(almacen.pesoDeSerie(d, W, EJ, 2)).toBe("");
+  it("el peso de una serie es un número, o null si no se anotó", () => {
+    expect(serie(e, 0).weight).toBe(60);
+    expect(serie(e, 2).weight).toBe(null);
   });
 
-  it("pesoDeLaSemanaAnterior mira exactamente 7 días atrás", () => {
-    expect(almacen.pesoDeLaSemanaAnterior(d, W, EJ, 0)).toBe("55");
-    expect(almacen.pesoDeLaSemanaAnterior(d, W, EJ, 1)).toBe(null);
-    expect(almacen.pesoDeLaSemanaAnterior(d, W_ANT, EJ, 0)).toBe(null);
+  it("el peso de la semana anterior mira exactamente 7 días atrás", () => {
+    expect(serie(e, 0).pesoAnterior).toBe(55);
+    expect(serie(e, 1).pesoAnterior).toBe(null);
+    expect(serie(e, 0, W_ANT).pesoAnterior).toBe(null);
   });
 
-  it("serieCompletada distingue marcada de solo-con-peso", () => {
-    expect(almacen.serieCompletada(d, W, EJ, 0)).toBe(true);
-    expect(almacen.serieCompletada(d, W, EJ, 1)).toBe(false); // tiene peso pero no check
+  it("distingue una serie marcada de una solo con peso", () => {
+    expect(serie(e, 0).completed).toBe(true);
+    expect(serie(e, 1).completed).toBe(false); // tiene peso pero no está marcada
   });
 
   it("completasHasta exige TODAS las anteriores, no solo la tocada", () => {
-    expect(almacen.completasHasta(d, W, EJ, 0)).toBe(true);
-    expect(almacen.completasHasta(d, W, EJ, 1)).toBe(false);
-    const conHueco = { ...d, [claveRegistro(W, EJ, 2, "check")]: true }; // 0 y 2, falta 1
-    expect(almacen.completasHasta(conHueco, W, EJ, 2)).toBe(false);
+    expect(almacen.completasHasta(ej(e), 0)).toBe(true);
+    expect(almacen.completasHasta(ej(e), 1)).toBe(false);
+    const conHueco = { sets: [0, 1, 2].map((setIndex) => ({ setIndex, completed: setIndex !== 1 })) };
+    expect(almacen.completasHasta(conHueco, 2)).toBe(false);
   });
 
-  it("notaDeDia devuelve la nota o cadena vacía", () => {
-    expect(almacen.notaDeDia(d, W, "MARTES")).toBe("buen día");
-    expect(almacen.notaDeDia(d, W, "JUEVES")).toBe("");
+  it("la nota del día, o cadena vacía", () => {
+    expect(vista(e).notes).toBe("buen día");
+    expect(vista(e, W, "JUEVES").notes).toBe("");
+  });
+
+  it("un día sin sesión enseña lo que toca según la rutina", () => {
+    const v = vista(e, W, "JUEVES");
+    expect(v).toMatchObject({ label: "Upper", color: "#00f", sesion: null });
+    expect(v.exercises[0]).toMatchObject({ exerciseKey: "ej_c", name: "Remo", targetSets: 2, targetReps: 10, warmupSets: 0 });
+    expect(v.exercises[0].sets.every((s) => !s.completed && s.weight === null)).toBe(true);
+  });
+
+  it("vistaDeSemana da lo mismo que cada vistaDeDia", () => {
+    const semana = almacen.vistaDeSemana(estadoDe({}), W);
+    expect(Object.keys(semana)).toHaveLength(7);
+    expect(almacen.vistaDeSemana(e, W).MARTES).toEqual(vista(e));
   });
 });
 
 describe("escrituras: no mutan y son precisas", () => {
-  it("ninguna escritura toca el objeto que recibe", () => {
-    const d = datosBase();
-    const copia = JSON.parse(JSON.stringify(d));
-    almacen.conPeso(d, W, EJ, 0, "70");
-    almacen.conSeriesMarcadasHasta(d, W, EJ, 2, 4);
-    almacen.sinSeriesDesde(d, W, EJ, 0, 4);
-    almacen.conEjercicioCompleto(d, W, EJ, 4);
-    almacen.sinEjercicio(d, W, EJ, 4);
-    almacen.conNota(d, W, "MARTES", "otra");
-    almacen.sinSemana(d, W);
-    almacen.conPesoPropagado(d, W, EJ, 0, 4, "70");
-    expect(d).toEqual(copia);
+  it("ninguna escritura toca el estado que recibe", () => {
+    const e = base();
+    const copia = structuredClone(e);
+    almacen.conPeso(e, ctx, EJ, 0, "70");
+    almacen.conSeriesMarcadasHasta(e, ctx, EJ, 2);
+    almacen.sinSeriesDesde(e, ctx, EJ, 0);
+    almacen.conEjercicioCompleto(e, ctx, EJ);
+    almacen.sinEjercicio(e, ctx, EJ);
+    almacen.conNota(e, ctx, "otra");
+    almacen.sinSemana(e, W, ctx.ahora);
+    almacen.conPesoPropagado(e, ctx, EJ, 0, "70");
+    expect(e).toEqual(copia);
   });
 
-  it("conPeso escribe, y un valor vacío BORRA la clave", () => {
-    const d = datosBase();
-    expect(almacen.conPeso(d, W, EJ, 0, "70")[claveRegistro(W, EJ, 0, "peso")]).toBe("70");
-    expect(claveRegistro(W, EJ, 0, "peso") in almacen.conPeso(d, W, EJ, 0, "")).toBe(false);
+  it("conPeso escribe, y un valor vacío lo deja en null", () => {
+    expect(serie(almacen.conPeso(base(), ctx, EJ, 0, "70"), 0).weight).toBe(70);
+    expect(serie(almacen.conPeso(base(), ctx, EJ, 0, ""), 0).weight).toBe(null);
+  });
+
+  it("un peso tecleado con coma se guarda como número", () => {
+    expect(serie(almacen.conPeso(base(), ctx, EJ, 0, "62,5"), 0).weight).toBe(62.5);
+    expect(serie(almacen.conPeso(base(), ctx, EJ, 0, "abc"), 0).weight).toBe(null);
+  });
+
+  it("escribir lo que ya había, o borrar lo que no estaba, no cambia nada", () => {
+    const e = base();
+    expect(almacen.conPeso(e, ctx, EJ, 0, "60")).toBe(e);
+    const vacio = estadoDe(mapa());
+    expect(almacen.conPeso(vacio, ctx, EJ, 0, "")).toBe(vacio); // no crea una sesión vacía
+    expect(almacen.conNota(vacio, ctx, "")).toBe(vacio);
+  });
+
+  it("solo cambian de fecha las filas tocadas", () => {
+    const ahora = "2026-07-14T20:00:00.000Z";
+    const e = almacen.conPeso(base(), { ...ctx, ahora }, EJ, 0, "70");
+    const s = almacen.sesionDe(e, W, DIA);
+    expect(s.updatedAt).toBe(ahora);
+    expect(s.exercises.map((x) => x.updatedAt === ahora)).toEqual([true, false]);
+    expect(s.exercises[0].sets.map((x) => x.updatedAt === ahora)).toEqual([true, false, false, false]);
+    expect(almacen.sesionDe(e, W_ANT, DIA).updatedAt).not.toBe(ahora);
   });
 
   it("conPesoPropagado solo toca las series POSTERIORES", () => {
-    const r = almacen.conPesoPropagado(datosBase(), W, EJ, 0, 4, "70");
-    expect(r[claveRegistro(W, EJ, 0, "peso")]).toBe("60"); // la de origen no cambia
-    expect(r[claveRegistro(W, EJ, 1, "peso")]).toBe("70");
-    expect(r[claveRegistro(W, EJ, 3, "peso")]).toBe("70");
+    const r = almacen.conPesoPropagado(base(), ctx, EJ, 0, "70");
+    expect(ej(r).sets.map((s) => s.weight)).toEqual([60, 70, 70, 70]); // la de origen no cambia
   });
 
   it("conSeriesMarcadasHasta marca hasta ahí y DESMARCA lo de después", () => {
-    const previo = { ...datosBase(), [claveRegistro(W, EJ, 3, "check")]: true };
-    const r = almacen.conSeriesMarcadasHasta(previo, W, EJ, 1, 4);
-    expect(almacen.serieCompletada(r, W, EJ, 0)).toBe(true);
-    expect(almacen.serieCompletada(r, W, EJ, 1)).toBe(true);
-    expect(almacen.serieCompletada(r, W, EJ, 2)).toBe(false);
-    expect(almacen.serieCompletada(r, W, EJ, 3)).toBe(false); // se desmarcó
+    const previo = almacen.conEjercicioCompleto(base(), ctx, EJ);
+    const r = almacen.conSeriesMarcadasHasta(previo, ctx, EJ, 1);
+    expect(ej(r).sets.map((s) => s.completed)).toEqual([true, true, false, false]);
+    expect(serie(r, 3).completedAt).toBe(null);
   });
 
   it("marcar y desmarcar NO borra los pesos anotados", () => {
-    const d = datosBase();
-    const marcado = almacen.conSeriesMarcadasHasta(d, W, EJ, 2, 4);
-    const desmarcado = almacen.sinSeriesDesde(marcado, W, EJ, 0, 4);
-    expect(almacen.pesoDeSerie(desmarcado, W, EJ, 0)).toBe("60");
-    expect(almacen.pesoDeSerie(desmarcado, W, EJ, 1)).toBe("62.5");
+    const marcado = almacen.conSeriesMarcadasHasta(base(), ctx, EJ, 2);
+    const desmarcado = almacen.sinSeriesDesde(marcado, ctx, EJ, 0);
+    expect(serie(desmarcado, 0).weight).toBe(60);
+    expect(serie(desmarcado, 1).weight).toBe(62.5);
   });
 
   it("conEjercicioCompleto / sinEjercicio son inversas entre sí", () => {
-    const d = datosBase();
-    const completo = almacen.conEjercicioCompleto(d, W, EJ, 4);
-    for (let s = 0; s < 4; s++) expect(almacen.serieCompletada(completo, W, EJ, s)).toBe(true);
-    const vacio = almacen.sinEjercicio(completo, W, EJ, 4);
-    for (let s = 0; s < 4; s++) expect(almacen.serieCompletada(vacio, W, EJ, s)).toBe(false);
+    const completo = almacen.conEjercicioCompleto(base(), ctx, EJ);
+    expect(ej(completo).sets.every((s) => s.completed)).toBe(true);
+    const vacio = almacen.sinEjercicio(completo, ctx, EJ);
+    expect(ej(vacio).sets.some((s) => s.completed)).toBe(false);
   });
 
-  it("sinSemana borra solo esa semana y deja el resto intacto", () => {
-    const r = almacen.sinSemana(datosBase(), W);
-    expect(Object.keys(r).every((k) => !k.startsWith(W + "_"))).toBe(true);
-    expect(r[claveRegistro(W_ANT, EJ, 0, "peso")]).toBe("55");
-    expect(r[claveRegistro(W_ANT, "ej_otro", 0, "peso")]).toBe("40");
+  it("sinSemana quita solo esa semana y deja el resto intacto", () => {
+    const e = base();
+    const r = almacen.sinSemana(e, W, ctx.ahora);
+    expect(vista(r).sesion).toBe(null);
+    expect(serie(r, 0).weight).toBe(null);
+    expect(serie(r, 0, W_ANT).weight).toBe(55);
+    expect(ej(r, W_ANT, "ej_otro").sets[0].weight).toBe(40);
   });
 
-  it("sinSemana no se lleva por delante una semana que empiece igual", () => {
-    // "2026-07-1" es prefijo de "2026-07-13": el guion bajo final lo evita.
-    const d = { [claveRegistro(W, EJ, 0, "peso")]: "60", "2026-07-1_ej_a_0_peso": "99" };
-    const r = almacen.sinSemana(d, W);
-    expect(r["2026-07-1_ej_a_0_peso"]).toBe("99");
+  it("sinSemana es un borrado lógico, y después se puede volver a anotar", () => {
+    const r = almacen.sinSemana(base(), W, ctx.ahora);
+    expect(r.sessions).toHaveLength(2);
+    expect(r.sessions.find((s) => s.weekKey === W).deletedAt).toBe(ctx.ahora);
+    expect(almacen.sinSemana(r, W, "2026-07-15T00:00:00.000Z")).toBe(r); // no cambia la fecha del borrado
+    const otra = almacen.conPeso(r, ctx, EJ, 0, "30");
+    expect(serie(otra, 0).weight).toBe(30);
+    expect(serie(otra, 0).completed).toBe(false);
   });
 });
 
 describe("el gesto del tracker, extremo a extremo", () => {
   // Tocar un círculo = "he hecho hasta aquí"; volver a tocarlo = "no he hecho nada de aquí".
   it("tocar la serie 2 marca las tres primeras; volver a tocarla las desmarca", () => {
-    let d = {};
-    expect(almacen.completasHasta(d, W, EJ, 2)).toBe(false);
-    d = almacen.conSeriesMarcadasHasta(d, W, EJ, 2, 4);
-    expect([0, 1, 2].every((s) => almacen.serieCompletada(d, W, EJ, s))).toBe(true);
+    let e = estadoDe(mapa());
+    expect(almacen.completasHasta(ej(e), 2)).toBe(false);
+    e = almacen.conSeriesMarcadasHasta(e, ctx, EJ, 2);
+    expect(ej(e).sets.map((s) => s.completed)).toEqual([true, true, true, false]);
 
-    expect(almacen.completasHasta(d, W, EJ, 2)).toBe(true); // ahora el toque desmarca
-    d = almacen.sinSeriesDesde(d, W, EJ, 2, 4);
-    expect(almacen.serieCompletada(d, W, EJ, 1)).toBe(true);  // las de antes se quedan
-    expect(almacen.serieCompletada(d, W, EJ, 2)).toBe(false);
+    expect(almacen.completasHasta(ej(e), 2)).toBe(true); // ahora el toque desmarca
+    e = almacen.sinSeriesDesde(e, ctx, EJ, 2);
+    expect(serie(e, 1).completed).toBe(true); // las de antes se quedan
+    expect(serie(e, 2).completed).toBe(false);
+  });
+
+  it("al marcar la última serie del día la sesión queda completada, y al desmarcar deja de estarlo", () => {
+    let e = estadoDe(soloUno(2));
+    e = almacen.conSeriesMarcadasHasta(e, ctx, EJ, 0);
+    expect(vista(e).sesion).toMatchObject({ status: "in_progress", completedAt: null });
+    e = almacen.conSeriesMarcadasHasta(e, ctx, EJ, 1);
+    expect(vista(e).sesion).toMatchObject({ status: "completed", completedAt: ctx.ahora });
+    e = almacen.sinSeriesDesde(e, ctx, EJ, 1);
+    expect(vista(e).sesion).toMatchObject({ status: "in_progress", completedAt: null });
   });
 });
 
 describe("derivados: la capa es el único punto de importación", () => {
-  const rutina = {
-    MARTES: { label: "Lower", color: "#f00", ejercicios: [{ id: EJ, nombre: "Hip Thrust", series: 2, reps: 10 }] },
-  };
-
   it("expone progreso, volumen, 1RM, racha, índice y progresión", () => {
-    const d = almacen.conEjercicioCompleto(datosBase(), W, EJ, 2);
-    expect(almacen.progresoDeDia(d, W, "MARTES", rutina)).toEqual({ total: 2, hechas: 2, pct: 100 });
-    expect(almacen.diaCompletado(d, W, "MARTES", rutina)).toBe(true);
-    expect(almacen.volumenDeDia(d, W, "MARTES", rutina)).toEqual({ kg: 60 * 10 + 62.5 * 10, estimado: true });
-    expect(almacen.estimacion1RM(d, W, EJ, 2, 10)).toBeCloseTo(62.5 * (1 + 10 / 30));
-    expect(almacen.indiceMaxPesos(d)[W][EJ]).toBe(62.5);
-    expect(almacen.progresionDeEjercicio(d, EJ).record.peso).toBe(62.5);
+    const e = almacen.conEjercicioCompleto(base(soloUno(2)), ctx, EJ);
+    expect(almacen.progresoDeDia(vista(e))).toEqual({ total: 2, hechas: 2, pct: 100 });
+    expect(almacen.diaCompletado(vista(e))).toBe(true);
+    expect(almacen.volumenDeDia(vista(e))).toEqual({ kg: 60 * 10 + 62.5 * 10, estimado: true });
+    expect(almacen.estimacion1RM(ej(e))).toBeCloseTo(62.5 * (1 + 10 / 30));
+    expect(almacen.indiceMaxPesos(e)[W][EJ]).toBe(62.5);
+    expect(almacen.maxPesoDe(almacen.indiceMaxPesos(e), W, "ej_nada")).toBe(null);
+    expect(almacen.progresionDeEjercicio(e, EJ).record.peso).toBe(62.5);
+  });
+
+  it("un día de descanso no tiene progreso", () => {
+    expect(almacen.progresoDeDia(vista(base(), W, "LUNES"))).toBe(null);
   });
 
   it("rachaSemanal acepta la semana de referencia y usa la actual si no se pasa", () => {
-    expect(typeof almacen.rachaSemanal({}, rutina, W)).toBe("number");
-    expect(typeof almacen.rachaSemanal({}, rutina)).toBe("number");
+    expect(almacen.rachaSemanal(estadoDe(mapa()), W)).toBe(0);
+    expect(almacen.rachaSemanal(estadoDe(mapa()))).toBe(0);
   });
 });
 
 describe("repeticiones reales", () => {
-  const rutina = {
-    MARTES: { label: "Lower", color: "#f00", ejercicios: [{ id: EJ, nombre: "Hip Thrust", series: 2, reps: 10 }] },
-  };
   // Dos series hechas a 60 y 62.5 kg.
-  const hechas = () => almacen.conEjercicioCompleto(datosBase(), W, EJ, 2);
+  const hechas = () => almacen.conEjercicioCompleto(base(soloUno(2)), ctx, EJ);
 
   it("sin anotar nada, cuentan las reps de la rutina y la métrica queda ESTIMADA", () => {
-    const d = hechas();
-    expect(almacen.repsDeSerie(d, W, EJ, 0)).toBe(null);
-    expect(almacen.repsEfectivas(d, W, EJ, 0, 10)).toEqual({ reps: 10, fuente: "target" });
-    expect(almacen.volumenDeDia(d, W, "MARTES", rutina).estimado).toBe(true);
+    const e = hechas();
+    expect(serie(e, 0).reps).toBe(null);
+    expect(almacen.repsEfectivas(serie(e, 0))).toEqual({ reps: 10, fuente: "target" });
+    expect(almacen.volumenDeDia(vista(e)).estimado).toBe(true);
   });
 
   it("anotar reps en TODAS las series hace que el volumen sea exacto", () => {
-    let d = hechas();
-    d = almacen.conReps(d, W, EJ, 0, 8);
-    d = almacen.conReps(d, W, EJ, 1, 6);
-    expect(almacen.repsDeSerie(d, W, EJ, 0)).toBe(8);
-    expect(almacen.repsEfectivas(d, W, EJ, 0, 10)).toEqual({ reps: 8, fuente: "manual" });
-    expect(almacen.volumenDeDia(d, W, "MARTES", rutina)).toEqual({ kg: 60 * 8 + 62.5 * 6, estimado: false });
+    let e = almacen.conReps(hechas(), ctx, EJ, 0, 8);
+    e = almacen.conReps(e, ctx, EJ, 1, 6);
+    expect(serie(e, 0).reps).toBe(8);
+    expect(almacen.repsEfectivas(serie(e, 0))).toEqual({ reps: 8, fuente: "manual" });
+    expect(almacen.volumenDeDia(vista(e))).toEqual({ kg: 60 * 8 + 62.5 * 6, estimado: false });
   });
 
   it("basta UNA serie sin anotar para que el total siga siendo estimado", () => {
-    const d = almacen.conReps(hechas(), W, EJ, 0, 8);
-    const vol = almacen.volumenDeDia(d, W, "MARTES", rutina);
-    expect(vol).toEqual({ kg: 60 * 8 + 62.5 * 10, estimado: true });
+    const e = almacen.conReps(hechas(), ctx, EJ, 0, 8);
+    expect(almacen.volumenDeDia(vista(e))).toEqual({ kg: 60 * 8 + 62.5 * 10, estimado: true });
   });
 
   it("vaciar las reps vuelve a significar \"hice las que tocaban\"", () => {
-    let d = almacen.conReps(hechas(), W, EJ, 0, 8);
-    expect(almacen.repsDeSerie(d, W, EJ, 0)).toBe(8);
-    d = almacen.conReps(d, W, EJ, 0, "");
-    expect(almacen.repsDeSerie(d, W, EJ, 0)).toBe(null);
-    expect(claveRegistro(W, EJ, 0, "reps") in d).toBe(false); // no deja basura
+    const e = almacen.conReps(hechas(), ctx, EJ, 0, 8);
+    expect(serie(almacen.conReps(e, ctx, EJ, 0, ""), 0).reps).toBe(null);
   });
 
   it("ignora valores que no son un número de repeticiones", () => {
-    let d = hechas();
     for (const malo of ["", "abc", "0", "-3", null, undefined]) {
-      d = almacen.conReps(d, W, EJ, 0, malo);
-      expect(almacen.repsDeSerie(d, W, EJ, 0)).toBe(null);
+      expect(serie(almacen.conReps(hechas(), ctx, EJ, 0, malo), 0).reps).toBe(null);
     }
   });
 
   it("anotar reps NO toca el peso ni la marca de completada", () => {
-    const d = almacen.conReps(hechas(), W, EJ, 0, 8);
-    expect(almacen.pesoDeSerie(d, W, EJ, 0)).toBe("60");
-    expect(almacen.serieCompletada(d, W, EJ, 0)).toBe(true);
+    expect(serie(almacen.conReps(hechas(), ctx, EJ, 0, 8), 0)).toMatchObject({ weight: 60, completed: true });
   });
 
   it("una serie sin marcar no suma volumen aunque tenga reps y peso", () => {
-    const d = almacen.conReps(datosBase(), W, EJ, 1, 8); // la serie 1 no está marcada
-    const vol = almacen.volumenDeDia(d, W, "MARTES", rutina);
-    expect(vol).toEqual({ kg: 60 * 10, estimado: true }); // solo la serie 0, con su objetivo
+    const e = almacen.conReps(base(soloUno(2)), ctx, EJ, 1, 8); // la serie 1 no está marcada
+    expect(almacen.volumenDeDia(vista(e))).toEqual({ kg: 60 * 10, estimado: true }); // solo la serie 0
   });
 
   it("el 1RM usa las reps de CADA serie: 60x5 y 60x12 no dan lo mismo", () => {
-    let d = hechas();
-    d = almacen.conPeso(d, W, EJ, 0, "60");
-    d = almacen.conPeso(d, W, EJ, 1, "60");
-    d = almacen.conReps(d, W, EJ, 0, 5);
-    d = almacen.conReps(d, W, EJ, 1, 12);
+    let e = almacen.conPeso(hechas(), ctx, EJ, 1, "60");
+    e = almacen.conReps(e, ctx, EJ, 0, 5);
+    e = almacen.conReps(e, ctx, EJ, 1, 12);
     // gana la serie de 12 reps, que estima un 1RM mayor
-    expect(almacen.estimacion1RM(d, W, EJ, 2, 10)).toBeCloseTo(60 * (1 + 12 / 30));
+    expect(almacen.estimacion1RM(ej(e))).toBeCloseTo(60 * (1 + 12 / 30));
   });
 
-  it("sin reps anotadas el 1RM se comporta como antes (usa el objetivo)", () => {
-    const d = hechas();
-    expect(almacen.estimacion1RM(d, W, EJ, 2, 10)).toBeCloseTo(62.5 * (1 + 10 / 30));
+  it("sin reps anotadas el 1RM usa el objetivo, y sin pesos no hay 1RM", () => {
+    expect(almacen.estimacion1RM(ej(hechas()))).toBeCloseTo(62.5 * (1 + 10 / 30));
+    expect(almacen.estimacion1RM(ej(estadoDe(mapa())))).toBe(null);
   });
 });
 
 describe("RIR (repeticiones en reserva)", () => {
+  const conRir = (v, e = estadoDe(mapa())) => almacen.conRir(e, ctx, EJ, 0, v);
+
   it("null cuando no se anotó", () => {
-    expect(almacen.rirDeSerie({}, W, EJ, 0)).toBe(null);
+    expect(serie(estadoDe(mapa()), 0).rir).toBe(null);
   });
 
   it("EL CERO CUENTA: significa que llegaste al fallo", () => {
-    const d = almacen.conRir({}, W, EJ, 0, 0);
-    expect(d[claveRegistro(W, EJ, 0, "rir")]).toBe("0");
-    expect(almacen.rirDeSerie(d, W, EJ, 0)).toBe(0);
-    // Y hay que poder distinguirlo de "no anotado", que es la trampa clásica.
-    expect(almacen.rirDeSerie(d, W, EJ, 0)).not.toBe(null);
+    expect(serie(conRir(0), 0).rir).toBe(0);
+    expect(serie(conRir("0"), 0).rir).toBe(0); // tal como llega del campo
   });
 
   it("acepta el rango 0-10 y descarta lo demás", () => {
-    for (const v of [0, 1, 5, 10]) {
-      expect(almacen.rirDeSerie(almacen.conRir({}, W, EJ, 0, v), W, EJ, 0)).toBe(v);
-    }
-    for (const v of [-1, 11, 99, "abc", "", null, undefined]) {
-      expect(almacen.rirDeSerie(almacen.conRir({}, W, EJ, 0, v), W, EJ, 0)).toBe(null);
-    }
+    for (const v of [0, 1, 5, 10]) expect(serie(conRir(v), 0).rir).toBe(v);
+    for (const v of [-1, 11, 99, "abc", "", null, undefined]) expect(serie(conRir(v), 0).rir).toBe(null);
   });
 
-  it("vaciar el campo borra la clave sin dejar basura", () => {
-    let d = almacen.conRir({}, W, EJ, 0, 2);
-    expect(almacen.rirDeSerie(d, W, EJ, 0)).toBe(2);
-    d = almacen.conRir(d, W, EJ, 0, "");
-    expect(claveRegistro(W, EJ, 0, "rir") in d).toBe(false);
+  it("vaciar el campo lo deja sin anotar", () => {
+    const e = conRir(2);
+    expect(serie(e, 0).rir).toBe(2);
+    expect(serie(conRir("", e), 0).rir).toBe(null);
   });
 
   it("no muta y no toca peso, reps ni la marca de completada", () => {
-    const base = almacen.conEjercicioCompleto(datosBase(), W, EJ, 2);
-    const copia = JSON.parse(JSON.stringify(base));
-    const d = almacen.conRir(base, W, EJ, 0, 2);
-    expect(base).toEqual(copia);
-    expect(almacen.pesoDeSerie(d, W, EJ, 0)).toBe("60");
-    expect(almacen.serieCompletada(d, W, EJ, 0)).toBe(true);
+    const antes = almacen.conEjercicioCompleto(base(), ctx, EJ);
+    const copia = structuredClone(antes);
+    const e = conRir(2, antes);
+    expect(antes).toEqual(copia);
+    expect(serie(e, 0)).toMatchObject({ weight: 60, reps: null, completed: true });
   });
 
   it("el RIR NO altera el volumen ni el 1RM", () => {
-    const rutina = {
-      MARTES: { label: "Lower", color: "#f00", ejercicios: [{ id: EJ, nombre: "Hip Thrust", series: 2, reps: 10 }] },
-    };
-    const sin = almacen.conEjercicioCompleto(datosBase(), W, EJ, 2);
-    const con = almacen.conRir(almacen.conRir(sin, W, EJ, 0, 0), W, EJ, 1, 3);
-    expect(almacen.volumenDeDia(con, W, "MARTES", rutina)).toEqual(almacen.volumenDeDia(sin, W, "MARTES", rutina));
-    expect(almacen.estimacion1RM(con, W, EJ, 2, 10)).toBe(almacen.estimacion1RM(sin, W, EJ, 2, 10));
+    const sin = almacen.conEjercicioCompleto(base(), ctx, EJ);
+    const con = almacen.conRir(conRir(0, sin), ctx, EJ, 1, 3);
+    expect(almacen.volumenDeDia(vista(con))).toEqual(almacen.volumenDeDia(vista(sin)));
+    expect(almacen.estimacion1RM(ej(con))).toBe(almacen.estimacion1RM(ej(sin)));
   });
 
   it("sinSemana también se lleva los RIR de esa semana", () => {
-    const d = almacen.conRir({}, W, EJ, 0, 2);
-    expect(almacen.rirDeSerie(almacen.sinSemana(d, W), W, EJ, 0)).toBe(null);
+    expect(serie(almacen.sinSemana(conRir(2), W, ctx.ahora), 0).rir).toBe(null);
   });
 });
 
 describe("duración de la sesión", () => {
-  const DIA = "MARTES";
   const min = (n) => n * 60000;
-  const sesion = (desdeMs, hastaMs) => {
-    let d = almacen.conMarcaDeTiempo({}, W, DIA, desdeMs);
-    return almacen.conMarcaDeTiempo(d, W, DIA, hastaMs);
-  };
+  const inicio = Date.parse("2026-07-14T18:00:00.000Z");
+  const a = (ms) => ({ ...ctx, ahora: new Date(inicio + ms).toISOString() });
+  // Marca una serie más en cada momento.
+  const marcando = (...momentos) => momentos.reduce(
+    (e, ms, i) => almacen.conSeriesMarcadasHasta(e, a(ms), EJ, i), estadoDe(mapa()));
+  const duracion = (e, dia = DIA) => almacen.duracionDeDia(vista(e, W, dia));
 
   it("mide desde la primera serie marcada hasta la última", () => {
-    expect(almacen.duracionDeDia(sesion(0, min(48)), W, DIA)).toBe(48);
+    expect(duracion(marcando(0, min(48)))).toBe(48);
   });
 
   it("el inicio se fija una vez y no se mueve; el fin sí avanza", () => {
-    let d = almacen.conMarcaDeTiempo({}, W, DIA, min(10));
-    d = almacen.conMarcaDeTiempo(d, W, DIA, min(30));
-    d = almacen.conMarcaDeTiempo(d, W, DIA, min(55));
-    expect(almacen.duracionDeDia(d, W, DIA)).toBe(45); // 55 - 10
+    expect(duracion(marcando(min(10), min(30), min(55)))).toBe(45); // 55 - 10
   });
 
   it("sin marcas no hay duración", () => {
-    expect(almacen.duracionDeDia({}, W, DIA)).toBe(null);
+    expect(duracion(estadoDe(mapa()))).toBe(null);
   });
 
   it("marcarlo todo de golpe NO inventa una duración", () => {
-    // Si se marcan todas las series en el mismo instante, no sabemos cuánto duró.
-    expect(almacen.duracionDeDia(sesion(0, 0), W, DIA)).toBe(null);
-    expect(almacen.duracionDeDia(sesion(0, 30000), W, DIA)).toBe(null); // medio minuto
+    expect(duracion(marcando(0, 0))).toBe(null);
+    expect(duracion(marcando(0, 30000))).toBe(null); // medio minuto
   });
 
   it("un lapso absurdo se descarta en vez de mostrarlo", () => {
-    // Marcar algo por la mañana y algo más por la noche no es una sesión de 11 h.
-    expect(almacen.duracionDeDia(sesion(0, min(660)), W, DIA)).toBe(null);
-    expect(almacen.duracionDeDia(sesion(0, min(almacen.DURACION_MAX_MIN + 1)), W, DIA)).toBe(null);
-    expect(almacen.duracionDeDia(sesion(0, min(almacen.DURACION_MAX_MIN)), W, DIA)).toBe(almacen.DURACION_MAX_MIN);
+    expect(duracion(marcando(0, min(660)))).toBe(null);
+    expect(duracion(marcando(0, min(almacen.DURACION_MAX_MIN + 1)))).toBe(null);
+    expect(duracion(marcando(0, min(almacen.DURACION_MAX_MIN)))).toBe(almacen.DURACION_MAX_MIN);
   });
 
   it("aguanta marcas corruptas sin romperse", () => {
     for (const v of ["abc", "", null]) {
-      expect(almacen.duracionDeDia({ [`${W}_${DIA}_inicio`]: v, [`${W}_${DIA}_fin`]: v }, W, DIA)).toBe(null);
+      const sesion = crearSesion({ workoutDate: "2026-07-14", weekday: DIA, startedAt: v, lastSetAt: v });
+      expect(almacen.duracionDeDia({ sesion })).toBe(null);
     }
   });
 
   it("cada día lleva su propia sesión", () => {
-    let d = almacen.conMarcaDeTiempo({}, W, "MARTES", 0);
-    d = almacen.conMarcaDeTiempo(d, W, "MARTES", min(40));
-    d = almacen.conMarcaDeTiempo(d, W, "JUEVES", min(1000));
-    d = almacen.conMarcaDeTiempo(d, W, "JUEVES", min(1075));
-    expect(almacen.duracionDeDia(d, W, "MARTES")).toBe(40);
-    expect(almacen.duracionDeDia(d, W, "JUEVES")).toBe(75);
+    let e = marcando(0, min(40));
+    const jueves = (ms) => ({ ...a(ms), dia: "JUEVES" });
+    e = almacen.conSeriesMarcadasHasta(e, jueves(min(1000)), "ej_c", 0);
+    e = almacen.conSeriesMarcadasHasta(e, jueves(min(1075)), "ej_c", 1);
+    expect(duracion(e)).toBe(40);
+    expect(duracion(e, "JUEVES")).toBe(75);
   });
 
   it("no muta y sinSemana se las lleva", () => {
-    const base = { [`${W}_ej_a_0_peso`]: "60" };
-    const copia = { ...base };
-    const d = almacen.conMarcaDeTiempo(base, W, DIA, 0);
-    expect(base).toEqual(copia);
-    expect(almacen.duracionDeDia(almacen.sinSemana(d, W), W, DIA)).toBe(null);
+    const antes = estadoDe(mapa());
+    const copia = structuredClone(antes);
+    const e = almacen.conSeriesMarcadasHasta(antes, ctx, EJ, 0);
+    expect(antes).toEqual(copia);
+    expect(duracion(almacen.sinSemana(e, W, ctx.ahora))).toBe(null);
+  });
+
+  it("rellenar un día pasado no deja horas; desmarcar y anotar tampoco", () => {
+    const pasado = { ...ctx, enVivo: false, fechaHoy: "2026-07-17" };
+    const s = vista(almacen.conEjercicioCompleto(estadoDe(soloUno(2)), pasado, EJ)).sesion;
+    expect(s).toMatchObject({ status: "completed", startedAt: null, lastSetAt: null, completedAt: null });
+    expect(s.exercises[0].sets[0].completedAt).toBe(null);
+    const e = almacen.conPeso(marcando(0, min(20)), a(min(90)), EJ, 0, "50");
+    expect(duracion(almacen.sinSeriesDesde(e, a(min(95)), EJ, 1))).toBe(20);
   });
 });
 
 describe("series de calentamiento", () => {
   // 3 series: la primera es calentamiento (20 kg), las otras dos de trabajo (60 y 62.5).
-  const ejercicio = { id: EJ, nombre: "Hip Thrust", series: 3, reps: 10, calentamiento: 1 };
-  const rutina = { MARTES: { label: "Lower", color: "#f00", ejercicios: [ejercicio] } };
-  const datos = {
-    [claveRegistro(W, EJ, 0, "peso")]: "20", [claveRegistro(W, EJ, 0, "check")]: true,
-    [claveRegistro(W, EJ, 1, "peso")]: "60", [claveRegistro(W, EJ, 1, "check")]: true,
-    [claveRegistro(W, EJ, 2, "peso")]: "62.5", [claveRegistro(W, EJ, 2, "check")]: true,
+  const con = (calentamiento, primera = "20") => {
+    let e = estadoDe(soloUno(3, { calentamiento }));
+    [primera, "60", "62.5"].forEach((p, i) => { e = almacen.conPeso(e, ctx, EJ, i, p); });
+    return almacen.conEjercicioCompleto(e, ctx, EJ);
   };
 
   it("son SIEMPRE las primeras series", () => {
-    expect(almacen.esCalentamiento(ejercicio, 0)).toBe(true);
-    expect(almacen.esCalentamiento(ejercicio, 1)).toBe(false);
-    expect(almacen.esCalentamiento(ejercicio, 2)).toBe(false);
+    expect(ej(con(1)).sets.map((s) => s.setType)).toEqual(["warmup", "working", "working"]);
+    expect(ej(con(1)).warmupSets).toBe(1);
   });
 
   it("el calentamiento NO cuenta como volumen", () => {
-    expect(almacen.volumenDeDia(datos, W, "MARTES", rutina)).toEqual({ kg: 60 * 10 + 62.5 * 10, estimado: true });
+    expect(almacen.volumenDeDia(vista(con(1)))).toEqual({ kg: 60 * 10 + 62.5 * 10, estimado: true });
     // Sin marcarlo como calentamiento, los 20 kg sí entrarían:
-    const sinCal = { MARTES: { ...rutina.MARTES, ejercicios: [{ ...ejercicio, calentamiento: 0 }] } };
-    expect(almacen.volumenDeDia(datos, W, "MARTES", sinCal).kg).toBe(20 * 10 + 60 * 10 + 62.5 * 10);
+    expect(almacen.volumenDeDia(vista(con(0))).kg).toBe(20 * 10 + 60 * 10 + 62.5 * 10);
   });
 
   it("el 1RM se estima solo con las series de trabajo", () => {
-    expect(almacen.estimacion1RM(datos, W, EJ, 3, 10, 1)).toBeCloseTo(62.5 * (1 + 10 / 30));
-    // Si el calentamiento contara, con una serie muy pesada de calentamiento cambiaría.
-    const raro = { ...datos, [claveRegistro(W, EJ, 0, "peso")]: "999" };
-    expect(almacen.estimacion1RM(raro, W, EJ, 3, 10, 1)).toBeCloseTo(62.5 * (1 + 10 / 30));
-    expect(almacen.estimacion1RM(raro, W, EJ, 3, 10, 0)).toBeCloseTo(999 * (1 + 10 / 30));
+    expect(almacen.estimacion1RM(ej(con(1)))).toBeCloseTo(62.5 * (1 + 10 / 30));
+    // Ni siquiera un calentamiento muy pesado cuenta.
+    expect(almacen.estimacion1RM(ej(con(1, "999")))).toBeCloseTo(62.5 * (1 + 10 / 30));
+    expect(almacen.estimacion1RM(ej(con(0, "999")))).toBeCloseTo(999 * (1 + 10 / 30));
   });
 
   it("NO afecta a récords ni sparklines: el máximo lo pone la serie de trabajo", () => {
-    expect(almacen.indiceMaxPesos(datos)[W][EJ]).toBe(62.5);
+    expect(almacen.indiceMaxPesos(con(1))[W][EJ]).toBe(62.5);
   });
 
   it("el progreso del día sigue contando las series de calentamiento (hay que hacerlas)", () => {
-    expect(almacen.progresoDeDia(datos, W, "MARTES", rutina)).toEqual({ total: 3, hechas: 3, pct: 100 });
+    expect(almacen.progresoDeDia(vista(con(1)))).toEqual({ total: 3, hechas: 3, pct: 100 });
   });
 
   it("valores inválidos o excesivos se tratan como 0 o se recortan", () => {
-    expect(almacen.seriesCalentamiento({ series: 3 })).toBe(0);
-    expect(almacen.seriesCalentamiento({ series: 3, calentamiento: 0 })).toBe(0);
-    expect(almacen.seriesCalentamiento({ series: 3, calentamiento: -2 })).toBe(0);
-    expect(almacen.seriesCalentamiento({ series: 3, calentamiento: "abc" })).toBe(0);
-    expect(almacen.seriesCalentamiento({ series: 3, calentamiento: 99 })).toBe(3); // recortado
+    const n = (warmupSets) => almacen.seriesCalentamiento({ targetSets: 3, warmupSets });
+    expect([undefined, 0, -2, "abc"].map(n)).toEqual([0, 0, 0, 0]);
+    expect(n(99)).toBe(3); // recortado
   });
 
   it("un ejercicio sin la propiedad se comporta exactamente como antes", () => {
-    const sin = { MARTES: { label: "L", color: "#f00", ejercicios: [{ id: EJ, nombre: "X", series: 3, reps: 10 }] } };
-    expect(almacen.volumenDeDia(datos, W, "MARTES", sin).kg).toBe(20 * 10 + 60 * 10 + 62.5 * 10);
+    expect(almacen.volumenDeDia(vista(con(undefined))).kg).toBe(20 * 10 + 60 * 10 + 62.5 * 10);
+  });
+});
+
+describe("el historial se lee como fue", () => {
+  it("un ejercicio con series sueltas borradas o añadidas no confunde pesos entre semanas", () => {
+    const e = base();
+    const siguiente = addDiasKey(W, 7);
+    expect(ej(e, siguiente).sets.map((s) => s.pesoAnterior)).toEqual([60, 62.5, null, null]);
   });
 });

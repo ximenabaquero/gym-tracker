@@ -1,3 +1,7 @@
+// SOLO PARA LEER DATOS ANTIGUOS. Estas migraciones son las de los formatos 1 a 4, que
+// migrateV1ToV2.js reutiliza por dentro. `correrMigraciones` ya no se ejecuta al arrancar: de
+// eso se encarga persistenciaV2.js.
+
 // Versionado y migraciones del esquema de localStorage.
 //
 // Regla: cualquier cambio futuro al formato de datos persistidos se implementa

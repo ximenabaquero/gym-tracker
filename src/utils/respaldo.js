@@ -1,19 +1,23 @@
-// Respaldo completo de la app (rutina + registros + preferencias) en JSON.
-// Lógica pura: generar, validar y normalizar (migrar respaldos de esquemas viejos).
+// Copia de seguridad en un archivo JSON: todo el estado v2 más las preferencias.
+//
+// Se leen también las copias de las versiones anteriores (`{ rutina, registros }`), que pasan
+// por migrateV1ToV2. Las dos se distinguen por su contenido y no por `schemaVersion`: las
+// antiguas van numeradas del 1 al 4, así que un 2 puede ser cualquiera de las dos.
 
-import { SCHEMA_VERSION, migrarV1aV2 } from "./migraciones.js";
-import { DIAS } from "../constants/rutina.js";
-import { nuevoId } from "./id.js";
+import { SCHEMA_VERSION, esEstadoV2 } from "./esquemaV2.js";
+import { SCHEMA_VERSION as VERSION_ANTIGUA } from "./migraciones.js";
+import { migrateV1ToV2 } from "./migrateV1ToV2.js";
+import { expandirEstado } from "./compactoV2.js";
+import { CLAVE_ESTADO } from "./persistenciaV2.js";
 
 const APP_ID = "xime-gym-tracker";
 
-export function generarRespaldo({ rutina, registros, prefs }) {
+export function generarRespaldo({ estado, prefs }, ahora = new Date()) {
   return {
     app: APP_ID,
+    ...estado,
     schemaVersion: SCHEMA_VERSION,
-    exportedAt: new Date().toISOString(),
-    rutina: rutina || {},
-    registros: registros || {},
+    exportedAt: ahora.toISOString(),
     prefs: prefs || {},
   };
 }
@@ -28,7 +32,11 @@ export function validarRespaldo(obj) {
   if (obj.app !== APP_ID) throw new Error("El archivo no es un respaldo de XIME Gym Tracker");
   const v = obj.schemaVersion;
   if (typeof v !== "number" || !Number.isFinite(v)) throw new Error("El respaldo no tiene versión de esquema");
-  if (v > SCHEMA_VERSION) throw new Error("El respaldo es de una versión más nueva — actualiza la app");
+  if (v > (esEstadoV2(obj) ? SCHEMA_VERSION : VERSION_ANTIGUA)) {
+    throw new Error("El respaldo es de una versión más nueva — actualiza la app");
+  }
+  if (obj.prefs != null && !esObjetoPlano(obj.prefs)) throw new Error("El respaldo contiene preferencias inválidas");
+  if (esEstadoV2(obj)) return true;
   if (!esObjetoPlano(obj.rutina)) throw new Error("El respaldo no contiene una rutina válida");
   if (!esObjetoPlano(obj.registros)) throw new Error("El respaldo no contiene registros válidos");
   for (const val of Object.values(obj.registros)) {
@@ -36,43 +44,45 @@ export function validarRespaldo(obj) {
       throw new Error("El respaldo contiene registros con formato inválido");
     }
   }
-  if (obj.prefs != null && !esObjetoPlano(obj.prefs)) throw new Error("El respaldo contiene preferencias inválidas");
   return true;
 }
 
-// Deja la rutina con la forma que la app da por hecha: los 7 días presentes, con
-// `ejercicios` SIEMPRE array y cada ejercicio con id estable, series y reps usables.
-// `validarRespaldo` solo comprueba que sea un objeto plano, así que un respaldo
-// editado a mano (o de otra versión) podía entrar con días faltantes y tumbar el
-// tracker al renderizar. Nada de esto descarta datos buenos: solo rellena huecos.
-export function sanearRutina(rutina) {
-  const limpia = {};
-  for (const dia of DIAS) {
-    const orig = rutina && typeof rutina[dia] === "object" && rutina[dia] !== null ? rutina[dia] : {};
-    const ejercicios = Array.isArray(orig.ejercicios) ? orig.ejercicios : [];
-    // Un día que falta (o que se queda sin ejercicios) es un descanso — los mismos
-    // valores que usa el importador de CSV en utils/rutinaIO.js.
-    limpia[dia] = {
-      label: typeof orig.label === "string" ? orig.label : "Descanso 🛌",
-      color: typeof orig.color === "string" ? orig.color : "#A0A0B0",
-      ejercicios: ejercicios
-        .filter((e) => e && typeof e === "object" && typeof e.nombre === "string")
-        .map((e) => ({
-          ...e,
-          id: typeof e.id === "string" && e.id ? e.id : nuevoId(),
-          series: Number.isFinite(+e.series) && +e.series > 0 ? Math.floor(+e.series) : 3,
-          reps: Number.isFinite(+e.reps) && +e.reps > 0 ? Math.floor(+e.reps) : 12,
-        })),
-    };
-  }
-  return limpia;
+// Archivo (de cualquier versión) -> `{ estado, prefs }` listo para usar. Rellena los huecos de
+// un archivo editado a mano: 7 días, listas que son listas, series y reps usables.
+export function normalizarRespaldo(obj) {
+  if (!esEstadoV2(obj)) return { estado: migrateV1ToV2(obj), prefs: obj.prefs || {} };
+  const { userSettings, routines, sessions } = obj;
+  return { estado: migrateV1ToV2({ userSettings, routines, sessions }), prefs: obj.prefs || {} };
 }
 
-// Devuelve { rutina, registros, prefs } en el esquema actual (migra si es v1).
-export function normalizarRespaldo(obj) {
-  if (obj.schemaVersion < 2) {
-    const r = migrarV1aV2({ rutina: obj.rutina, registros: obj.registros });
-    return { rutina: sanearRutina(r.rutina), registros: r.registros, prefs: obj.prefs || {} };
+// Copia hecha directamente desde localStorage, para la pantalla de error: ahí el estado de
+// React puede ser justo lo que se rompió.
+export function respaldoDeEmergencia(storage = localStorage) {
+  const crudo = (k) => { try { return storage.getItem(k); } catch { return null; } };
+  const json = (k, porDefecto) => { try { return JSON.parse(crudo(k)) ?? porDefecto; } catch { return porDefecto; } };
+  const prefs = {
+    tema: crudo("gym_theme") ?? "dark",
+    timerAuto: json("gym_timer_auto", true),
+    sonido: json("gym_sonido", true),
+    nombre: crudo("gym_nombre") ?? "XIME",
+    rir: json("gym_rir", false),
+  };
+  const texto = crudo(CLAVE_ESTADO);
+  if (texto !== null) {
+    try {
+      return generarRespaldo({ estado: expandirEstado(texto), prefs });
+    } catch {
+      // Ilegible: al menos sale el texto original, para poder recuperarlo a mano.
+      return { app: APP_ID, exportedAt: new Date().toISOString(), ilegible: texto, prefs };
+    }
   }
-  return { rutina: sanearRutina(obj.rutina), registros: obj.registros, prefs: obj.prefs || {} };
+  return {
+    app: APP_ID,
+    schemaVersion: json("gym_schema_version", 1),
+    exportedAt: new Date().toISOString(),
+    rutina: json("gym_rutina", {}),
+    registros: json("gym_registros", {}),
+    gym_data_v3: json("gym_data_v3", undefined),
+    prefs,
+  };
 }

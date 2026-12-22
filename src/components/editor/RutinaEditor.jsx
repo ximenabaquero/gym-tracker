@@ -1,12 +1,16 @@
 import { useState, useRef, lazy, Suspense } from "react";
 import { useGym } from "../../context/GymContext.jsx";
-import { RUTINA_DEFAULT, DIAS, COLORES_PRESET } from "../../constants/rutina.js";
+import { COLORES_PRESET } from "../../constants/rutina.js";
 import { textoColor } from "../../utils/color.js";
 import { parseArchivoRutina, exportarRutinaCSV, descargarPlantilla } from "../../utils/rutinaIO.js";
-import { nuevoId } from "../../utils/id.js";
 import { nombreES } from "../../utils/catalogo.js";
+import { conEjercicioNuevo, alternarDescanso } from "../../utils/rutinaEdicion.js";
+import { conDia, crearEjercicioRutina, diaDeRutina } from "../../utils/esquemaV2.js";
 import DiaSelector from "./DiaSelector.jsx";
 import EjercicioEditForm from "./EjercicioEditForm.jsx";
+import RespaldoPanel from "./RespaldoPanel.jsx";
+import MetaSemanal from "./MetaSemanal.jsx";
+import SalirSinGuardar from "./SalirSinGuardar.jsx";
 // El catálogo (y sus datos) solo se descargan al abrirlo.
 const CatalogoModal = lazy(() => import("../catalogo/CatalogoModal.jsx"));
 const EjercicioDetalle = lazy(() => import("../catalogo/EjercicioDetalle.jsx"));
@@ -19,10 +23,12 @@ const ioBtn = {
 };
 const ioBtnGhost = { ...ioBtn, background: "none", color: "var(--text-2)" };
 
+const primerDiaConEjercicios = (rutina) =>
+  (rutina.days.find((d) => d.exercises.length > 0) ?? rutina.days[0]).weekday;
+
 export default function RutinaEditor() {
-  const { rutinaEdit, setRutinaEdit, guardarRutina, cancelarEdicion, tema, mostrarToast, nombre, setNombre, rirActivo, setRirActivo } = useGym();
-  const firstActiveDay = DIAS.find((d) => rutinaEdit[d]?.ejercicios?.length > 0) || DIAS[0];
-  const [diaEdicion, setDiaEdicion] = useState(firstActiveDay);
+  const { rutina: rutinaGuardada, rutinaEdit, setRutinaEdit, salidaPendiente, guardarRutina, cancelarEdicion, tema, mostrarToast, nombre, setNombre, rirActivo, setRirActivo } = useGym();
+  const [diaEdicion, setDiaEdicion] = useState(() => primerDiaConEjercicios(rutinaEdit));
   const [catalogoAbierto, setCatalogoAbierto] = useState(false);
   const [vincularIdx, setVincularIdx] = useState(null); // idx del ejercicio a vincular (🔗)
   const [detalleIdx, setDetalleIdx] = useState(null); // idx del ejercicio cuyo detalle se ve (📖)
@@ -32,10 +38,9 @@ export default function RutinaEditor() {
     const file = e.target.files?.[0];
     if (!file) return;
     try {
-      const { rutina, total, saltadas } = await parseArchivoRutina(file);
+      const { rutina, total, saltadas } = await parseArchivoRutina(file, { rutinaActual: rutinaGuardada });
       setRutinaEdit(rutina);
-      const primerDia = DIAS.find((d) => rutina[d]?.ejercicios?.length > 0) || DIAS[0];
-      setDiaEdicion(primerDia);
+      setDiaEdicion(primerDiaConEjercicios(rutina));
       mostrarToast(
         `Importados ${total} ejercicios${saltadas ? ` · ${saltadas} filas omitidas` : ""} — revisa y guarda ✓`
       );
@@ -46,45 +51,24 @@ export default function RutinaEditor() {
     }
   }
 
-  function updateEjercicio(idx, campo, valor) {
-    setRutinaEdit((prev) => {
-      const next = JSON.parse(JSON.stringify(prev));
-      if (campo === "nombre") {
-        next[diaEdicion].ejercicios[idx].nombre = valor;
-      } else if (campo === "calentamiento") {
-        // A diferencia de series/reps, aquí el 0 es el valor normal (sin calentamiento).
-        next[diaEdicion].ejercicios[idx].calentamiento = Math.max(0, parseInt(valor) || 0);
-      } else {
-        next[diaEdicion].ejercicios[idx][campo] = Math.max(1, parseInt(valor) || 1);
-      }
-      return next;
-    });
-  }
+  // Cambian el día que se está editando, sin mutar el borrador.
+  const editarDia = (cambiar) => setRutinaEdit((prev) => conDia(prev, diaEdicion, cambiar));
+  const editarEjercicios = (cambiar) => editarDia((d) => ({ ...d, exercises: cambiar(d.exercises) }));
 
-  function updateDia(campo, valor) {
-    setRutinaEdit((prev) => {
-      const next = JSON.parse(JSON.stringify(prev));
-      next[diaEdicion][campo] = valor;
-      return next;
-    });
+  function updateEjercicio(idx, cambios) {
+    editarEjercicios((ejs) => ejs.map((e, i) => (i === idx ? { ...e, ...cambios } : e)));
   }
 
   function addEjercicio() {
-    setRutinaEdit((prev) => {
-      const next = JSON.parse(JSON.stringify(prev));
-      next[diaEdicion].ejercicios.push({ id: nuevoId(), nombre: "Nuevo ejercicio", series: 3, reps: 12 });
-      return next;
-    });
+    const nuevo = crearEjercicioRutina({ name: "Nuevo ejercicio" });
+    setRutinaEdit((prev) => conEjercicioNuevo(prev, diaEdicion, nuevo));
   }
 
-  // Añade un ejercicio elegido del catálogo, con vínculo (catalogoId) para
-  // poder ver su GIF e instrucciones desde "Hoy". El nombre queda editable.
+  // Añade un ejercicio elegido del catálogo, con vínculo (libraryId) para poder ver su GIF e
+  // instrucciones desde "Hoy". El nombre queda editable.
   function addDesdeCatalogo(item) {
-    setRutinaEdit((prev) => {
-      const next = JSON.parse(JSON.stringify(prev));
-      next[diaEdicion].ejercicios.push({ id: nuevoId(), nombre: nombreES(item), series: 3, reps: 12, catalogoId: item.id });
-      return next;
-    });
+    const nuevo = crearEjercicioRutina({ name: nombreES(item), libraryId: item.id });
+    setRutinaEdit((prev) => conEjercicioNuevo(prev, diaEdicion, nuevo));
     setCatalogoAbierto(false);
     mostrarToast(`Añadido: ${nombreES(item)} ✓`);
   }
@@ -92,77 +76,55 @@ export default function RutinaEditor() {
   // Vincula un ejercicio ya existente al catálogo. conNombre=true (sugerencia
   // del autocompletado) también copia el nombre; false (🔗) conserva el actual.
   function vincularEjercicio(idx, item, conNombre) {
-    setRutinaEdit((prev) => {
-      const next = JSON.parse(JSON.stringify(prev));
-      const ej = next[diaEdicion].ejercicios[idx];
-      ej.catalogoId = item.id;
-      if (conNombre) ej.nombre = nombreES(item);
-      return next;
-    });
+    updateEjercicio(idx, { libraryId: item.id, ...(conNombre ? { name: nombreES(item) } : {}) });
     setVincularIdx(null);
     mostrarToast(`Vinculado al catálogo ✓`);
   }
 
   function desvincularEjercicio(idx) {
-    setRutinaEdit((prev) => {
-      const next = JSON.parse(JSON.stringify(prev));
-      delete next[diaEdicion].ejercicios[idx].catalogoId;
-      return next;
-    });
+    updateEjercicio(idx, { libraryId: null });
     setDetalleIdx(null);
     mostrarToast("Desvinculado del catálogo");
   }
 
   function removeEjercicio(idx) {
-    setRutinaEdit((prev) => {
-      const next = JSON.parse(JSON.stringify(prev));
-      next[diaEdicion].ejercicios.splice(idx, 1);
-      return next;
-    });
+    editarEjercicios((ejs) => ejs.filter((_, i) => i !== idx));
   }
 
   // Sube/baja un ejercicio dentro del día (delta: -1 | +1).
   function moveEjercicio(idx, delta) {
-    setRutinaEdit((prev) => {
-      const next = JSON.parse(JSON.stringify(prev));
-      const ejs = next[diaEdicion].ejercicios;
+    editarEjercicios((ejs) => {
       const j = idx + delta;
-      if (j < 0 || j >= ejs.length) return prev;
-      [ejs[idx], ejs[j]] = [ejs[j], ejs[idx]];
-      return next;
+      if (j < 0 || j >= ejs.length) return ejs;
+      const orden = [...ejs];
+      [orden[idx], orden[j]] = [orden[j], orden[idx]];
+      return orden;
     });
   }
 
-  // Duplica un ejercicio (con id nuevo — historial propio) justo debajo del original.
+  // Duplica un ejercicio (con clave nueva — historial propio) justo debajo del original.
   function duplicarEjercicio(idx) {
-    setRutinaEdit((prev) => {
-      const next = JSON.parse(JSON.stringify(prev));
-      const ejs = next[diaEdicion].ejercicios;
-      const copia = { ...ejs[idx], id: nuevoId(), nombre: ejs[idx].nombre + " (copia)" };
-      ejs.splice(idx + 1, 0, copia);
-      return next;
-    });
+    const { id: _id, exerciseKey: _clave, ...original } = dia.exercises[idx];
+    const copia = crearEjercicioRutina({ ...original, name: original.name + " (copia)" });
+    editarEjercicios((ejs) => [...ejs.slice(0, idx + 1), copia, ...ejs.slice(idx + 1)]);
   }
 
   function toggleDescanso() {
-    setRutinaEdit((prev) => {
-      const next = JSON.parse(JSON.stringify(prev));
-      if (next[diaEdicion].ejercicios.length > 0) {
-        next[diaEdicion]._saved = next[diaEdicion].ejercicios;
-        next[diaEdicion].ejercicios = [];
-      } else {
-        next[diaEdicion].ejercicios = next[diaEdicion]._saved || RUTINA_DEFAULT[diaEdicion]?.ejercicios || [];
-        delete next[diaEdicion]._saved;
-      }
-      return next;
-    });
+    setRutinaEdit((prev) => alternarDescanso(prev, diaEdicion));
   }
 
-  const dia = rutinaEdit[diaEdicion];
-  const esDescanso = dia?.ejercicios?.length === 0;
-  const color = dia?.color || "#888";
+  const dia = diaDeRutina(rutinaEdit, diaEdicion);
+  const esDescanso = !dia.exercises.length;
+  // Un descanso marcado en esta misma edición se puede deshacer.
+  const recuperables = esDescanso ? dia._saved?.length || 0 : 0;
+  const { color } = dia;
   const cTxt = textoColor(color, tema);
-  const numEj = dia?.ejercicios?.length || 0;
+  const numEj = dia.exercises.length;
+  const agregarBtn = {
+    flex: 1, background: color + "12", border: "1.5px dashed " + color + "66",
+    borderRadius: 14, padding: "14px", color, cursor: "pointer",
+    fontSize: 14, fontFamily: "'DM Sans', sans-serif", fontWeight: 500, minHeight: 50,
+  };
 
   return (
     <div style={{ paddingBottom: 40 }}>
@@ -228,6 +190,8 @@ export default function RutinaEditor() {
           </span>
         </button>
 
+        <MetaSemanal />
+
         {/* Importar / exportar */}
         <div style={{ marginBottom: 20 }}>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
@@ -244,9 +208,12 @@ export default function RutinaEditor() {
           </div>
           <p style={{ fontSize: 11, color: "var(--text-3)", marginTop: 8, lineHeight: 1.5 }}>
             Sube tu rutina desde Excel o CSV. Columnas: <b>dia, ejercicio, series, reps</b> (y opcionales
-            etiqueta, color). Descarga la plantilla para ver el formato.
+            etiqueta, color). Descarga la plantilla para ver el formato. Si editas un archivo exportado,
+            deja la columna <b>id</b> como está: es la que mantiene unido tu historial.
           </p>
         </div>
+
+        <RespaldoPanel />
 
         {/* Nombre del día y color */}
         <div style={{ marginBottom: 20 }}>
@@ -264,8 +231,8 @@ export default function RutinaEditor() {
                 </span>
               </div>
               <input
-                value={dia?.label || ""}
-                onChange={(e) => updateDia("label", e.target.value)}
+                value={dia.label}
+                onChange={(e) => editarDia((d) => ({ ...d, label: e.target.value }))}
                 placeholder="Nombre del día (ej: Legs 🍑)"
                 style={{
                   width: "100%", background: "var(--surface-hi)", border: "1px solid var(--border-hi)",
@@ -274,7 +241,7 @@ export default function RutinaEditor() {
                 }}
               />
             </div>
-            <button
+            {(!esDescanso || recuperables > 0) && <button
               onClick={toggleDescanso}
               style={{
                 background: esDescanso ? "var(--surface-hi)" : "transparent",
@@ -285,20 +252,20 @@ export default function RutinaEditor() {
                 fontFamily: "'DM Sans', sans-serif", whiteSpace: "nowrap",
               }}
             >
-              {esDescanso ? "😴 descanso" : "marcar descanso"}
-            </button>
+              {esDescanso ? `↩ recuperar ${recuperables}` : "marcar descanso"}
+            </button>}
           </div>
           {/* Color picker */}
           <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
             {COLORES_PRESET.map((c) => (
               <button
                 key={c}
-                onClick={() => updateDia("color", c)}
+                onClick={() => editarDia((d) => ({ ...d, color: c }))}
                 style={{
                   width: 32, height: 32, borderRadius: "50%",
                   background: c, cursor: "pointer",
-                  border: dia?.color === c ? "3px solid var(--text-1)" : "3px solid transparent",
-                  outline: dia?.color === c ? "2px solid " + c + "66" : "none",
+                  border: color === c ? "3px solid var(--text-1)" : "3px solid transparent",
+                  outline: color === c ? "2px solid " + c + "66" : "none",
                   outlineOffset: 2,
                 }}
               />
@@ -306,54 +273,33 @@ export default function RutinaEditor() {
           </div>
         </div>
 
-        {esDescanso ? (
-          <div style={{ textAlign: "center", padding: "50px 0", color: "var(--text-3)" }}>
+        {esDescanso && (
+          <div style={{ textAlign: "center", padding: "24px 0", color: "var(--text-3)" }}>
             <p style={{ fontSize: 48, marginBottom: 12 }}>😴</p>
             <p style={{ fontFamily: "'Space Mono', monospace", fontSize: 13, letterSpacing: 1 }}>DÍA DE DESCANSO</p>
+            <p style={{ fontSize: 13, marginTop: 8 }}>Agrega un ejercicio para entrenar este día.</p>
           </div>
-        ) : (
-          <>
-            {dia?.ejercicios?.map((ej, idx) => (
-              <EjercicioEditForm
-                key={ej.id || idx}
-                ej={ej}
-                idx={idx}
-                total={dia.ejercicios.length}
-                onUpdate={updateEjercicio}
-                onRemove={removeEjercicio}
-                onMove={moveEjercicio}
-                onDuplicate={duplicarEjercicio}
-                onSugerencia={(i, item) => vincularEjercicio(i, item, true)}
-                onVincular={setVincularIdx}
-                onVerDetalle={setDetalleIdx}
-              />
-            ))}
-            <div style={{ display: "flex", gap: 8, marginTop: 4, marginBottom: 20 }}>
-              <button
-                onClick={addEjercicio}
-                style={{
-                  flex: 1, background: color + "12",
-                  border: "1.5px dashed " + color + "66",
-                  borderRadius: 14, padding: "14px",
-                  color: color, cursor: "pointer",
-                  fontSize: 14, fontFamily: "'DM Sans', sans-serif", fontWeight: 500,
-                  minHeight: 50,
-                }}
-              >+ agregar</button>
-              <button
-                onClick={() => setCatalogoAbierto(true)}
-                style={{
-                  flex: 1, background: color + "12",
-                  border: "1.5px dashed " + color + "66",
-                  borderRadius: 14, padding: "14px",
-                  color: color, cursor: "pointer",
-                  fontSize: 14, fontFamily: "'DM Sans', sans-serif", fontWeight: 500,
-                  minHeight: 50,
-                }}
-              >🔍 del catálogo</button>
-            </div>
-          </>
         )}
+        {dia.exercises.map((ej, idx) => (
+          <EjercicioEditForm
+            key={ej.id}
+            ej={ej}
+            idx={idx}
+            total={dia.exercises.length}
+            onUpdate={updateEjercicio}
+            onRemove={removeEjercicio}
+            onMove={moveEjercicio}
+            onDuplicate={duplicarEjercicio}
+            onSugerencia={(i, item) => vincularEjercicio(i, item, true)}
+            onVincular={setVincularIdx}
+            onVerDetalle={setDetalleIdx}
+          />
+        ))}
+        {/* También en un día de descanso: es la única forma de empezar una rutina de cero. */}
+        <div style={{ display: "flex", gap: 8, marginTop: 4, marginBottom: 20 }}>
+          <button onClick={addEjercicio} style={agregarBtn}>+ agregar</button>
+          <button onClick={() => setCatalogoAbierto(true)} style={agregarBtn}>🔍 del catálogo</button>
+        </div>
 
         {/* Guardar / Cancelar */}
         <div style={{ display: "flex", gap: 10, marginTop: 8 }}>
@@ -379,6 +325,8 @@ export default function RutinaEditor() {
         </div>
       </div>
 
+      {salidaPendiente && <SalirSinGuardar />}
+
       {catalogoAbierto && (
         <Suspense fallback={null}>
           <CatalogoModal modo="seleccionar" onSelect={addDesdeCatalogo} onClose={() => setCatalogoAbierto(false)} />
@@ -389,17 +337,17 @@ export default function RutinaEditor() {
         <Suspense fallback={null}>
           <CatalogoModal
             modo="seleccionar"
-            textoInicial={dia?.ejercicios?.[vincularIdx]?.nombre || ""}
+            textoInicial={dia.exercises[vincularIdx]?.name || ""}
             onSelect={(item) => vincularEjercicio(vincularIdx, item, false)}
             onClose={() => setVincularIdx(null)}
           />
         </Suspense>
       )}
 
-      {detalleIdx !== null && dia?.ejercicios?.[detalleIdx]?.catalogoId && (
+      {detalleIdx !== null && dia.exercises[detalleIdx]?.libraryId && (
         <Suspense fallback={null}>
           <EjercicioDetalle
-            catalogoId={dia.ejercicios[detalleIdx].catalogoId}
+            catalogoId={dia.exercises[detalleIdx].libraryId}
             onClose={() => setDetalleIdx(null)}
             onDesvincular={() => desvincularEjercicio(detalleIdx)}
           />

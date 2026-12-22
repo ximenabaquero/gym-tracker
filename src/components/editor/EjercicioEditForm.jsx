@@ -66,15 +66,15 @@ export default function EjercicioEditForm({ ej, idx, total, onUpdate, onRemove, 
   const esUltimo = idx === total - 1;
   const [conFoco, setConFoco] = useState(false);
   // Autocompletar solo mientras se escribe un ejercicio aún sin vincular.
-  const mostrarSugerencias = conFoco && !ej.catalogoId && ej.nombre.trim().length >= 2;
+  const mostrarSugerencias = conFoco && !ej.libraryId && ej.name.trim().length >= 2;
 
   return (
     <div style={{ background: "var(--surface)", borderRadius: 16, padding: "16px", marginBottom: 12, border: "1px solid var(--border)", boxShadow: "var(--shadow-sm)" }}>
       <div style={{ display: "flex", gap: 10, marginBottom: 12 }}>
         <div style={{ flex: 1, minWidth: 0, position: "relative" }}>
           <input
-            value={ej.nombre}
-            onChange={(e) => onUpdate(idx, "nombre", e.target.value)}
+            value={ej.name}
+            onChange={(e) => onUpdate(idx, { name: e.target.value })}
             onFocus={() => setConFoco(true)}
             onBlur={() => setConFoco(false)}
             aria-label="Nombre del ejercicio"
@@ -84,60 +84,60 @@ export default function EjercicioEditForm({ ej, idx, total, onUpdate, onRemove, 
               fontSize: 14, fontFamily: "'DM Sans', sans-serif", outline: "none",
             }}
           />
-          {mostrarSugerencias && <Sugerencias texto={ej.nombre} onPick={(s) => onSugerencia(idx, s)} />}
+          {mostrarSugerencias && <Sugerencias texto={ej.name} onPick={(s) => onSugerencia(idx, s)} />}
         </div>
         <button
-          onClick={() => (ej.catalogoId ? onVerDetalle(idx) : onVincular(idx))}
-          aria-label={ej.catalogoId ? `Ver ${ej.nombre} en el catálogo` : `Vincular ${ej.nombre} al catálogo`}
-          title={ej.catalogoId ? "Ver en el catálogo" : "Vincular al catálogo (GIF + instrucciones)"}
-          style={{ ...accionBtn, color: ej.catalogoId ? "var(--text-1)" : "var(--text-3)" }}
-        >{ej.catalogoId ? "📖" : "🔗"}</button>
+          onClick={() => (ej.libraryId ? onVerDetalle(idx) : onVincular(idx))}
+          aria-label={ej.libraryId ? `Ver ${ej.name} en el catálogo` : `Vincular ${ej.name} al catálogo`}
+          title={ej.libraryId ? "Ver en el catálogo" : "Vincular al catálogo (GIF + instrucciones)"}
+          style={{ ...accionBtn, color: ej.libraryId ? "var(--text-1)" : "var(--text-3)" }}
+        >{ej.libraryId ? "📖" : "🔗"}</button>
         <button
           onClick={() => onRemove(idx)}
-          aria-label={`Eliminar ejercicio ${ej.nombre}`}
+          aria-label={`Eliminar ejercicio ${ej.name}`}
           title="Eliminar ejercicio"
           style={{ ...accionBtn, color: "var(--neg)", fontSize: 15 }}
         >✕</button>
       </div>
       <div style={{ display: "flex", gap: 18, alignItems: "center", flexWrap: "wrap" }}>
         <Stepper
-          label="series" value={ej.series}
-          onDec={() => onUpdate(idx, "series", Math.max(1, ej.series - 1))}
-          onInc={() => onUpdate(idx, "series", Math.min(10, ej.series + 1))}
+          label="series" value={ej.targetSets}
+          onDec={() => onUpdate(idx, { targetSets: Math.max(1, ej.targetSets - 1) })}
+          onInc={() => onUpdate(idx, { targetSets: Math.min(10, ej.targetSets + 1) })}
         />
         <span style={{ color: "var(--text-faint)" }}>×</span>
         <Stepper
-          label="reps" value={ej.reps}
-          onDec={() => onUpdate(idx, "reps", Math.max(1, ej.reps - 1))}
-          onInc={() => onUpdate(idx, "reps", Math.min(100, ej.reps + 1))}
+          label="reps" value={ej.targetReps}
+          onDec={() => onUpdate(idx, { targetReps: Math.max(1, ej.targetReps - 1) })}
+          onInc={() => onUpdate(idx, { targetReps: Math.min(100, ej.targetReps + 1) })}
         />
         {/* Las primeras N series son calentamiento: no cuentan como volumen de trabajo.
             Se deja siempre al menos una serie efectiva. */}
         <Stepper
           label="cal."
-          value={ej.calentamiento || 0}
-          onDec={() => onUpdate(idx, "calentamiento", Math.max(0, (ej.calentamiento || 0) - 1))}
-          onInc={() => onUpdate(idx, "calentamiento", Math.min(ej.series - 1, (ej.calentamiento || 0) + 1))}
+          value={ej.warmupSets}
+          onDec={() => onUpdate(idx, { warmupSets: Math.max(0, ej.warmupSets - 1) })}
+          onInc={() => onUpdate(idx, { warmupSets: Math.min(ej.targetSets - 1, ej.warmupSets + 1) })}
           titulo="Series de calentamiento: las primeras, no suman volumen"
         />
         <div style={{ display: "flex", gap: 6, marginLeft: "auto" }}>
           <button
             onClick={() => onMove(idx, -1)}
             disabled={esPrimero}
-            aria-label={`Subir ${ej.nombre}`}
+            aria-label={`Subir ${ej.name}`}
             title="Subir"
             style={{ ...accionBtn, opacity: esPrimero ? 0.3 : 1, cursor: esPrimero ? "default" : "pointer" }}
           >↑</button>
           <button
             onClick={() => onMove(idx, 1)}
             disabled={esUltimo}
-            aria-label={`Bajar ${ej.nombre}`}
+            aria-label={`Bajar ${ej.name}`}
             title="Bajar"
             style={{ ...accionBtn, opacity: esUltimo ? 0.3 : 1, cursor: esUltimo ? "default" : "pointer" }}
           >↓</button>
           <button
             onClick={() => onDuplicate(idx)}
-            aria-label={`Duplicar ${ej.nombre}`}
+            aria-label={`Duplicar ${ej.name}`}
             title="Duplicar ejercicio"
             style={accionBtn}
           >⧉</button>
@@ -147,7 +147,7 @@ export default function EjercicioEditForm({ ej, idx, total, onUpdate, onRemove, 
   );
 }
 
-function Stepper({ label, value, onDec, onInc, titulo }) {
+export function Stepper({ label, value, onDec, onInc, titulo }) {
   return (
     <div style={{ display: "flex", alignItems: "center", gap: 8 }} title={titulo}>
       <span style={{ fontSize: 12, color: "var(--text-3)" }}>{label}</span>

@@ -3,13 +3,13 @@ import { textoColor } from "../../utils/color.js";
 import { fmtVolumen, fmtDuracion } from "../../utils/formato.js";
 
 export default function DiaHeader() {
-  const { rutina, diaActivo, progresoDia, volumenDia, duracionDia, tema, hayDescanso, iniciarTimer, timerDuracion } = useGym();
-  const diaData = rutina[diaActivo];
+  const { dias, diaActivo, progresoDia, volumenDia, duracionDia, tema, hayDescanso, iniciarTimer, timerDuracion } = useGym();
+  const diaData = dias[diaActivo];
   const prog = progresoDia(diaActivo);
   const vol = volumenDia(diaActivo);
   const minutos = duracionDia(diaActivo);
-  const cTxt = textoColor(diaData?.color, tema);
-  const esEntreno = diaData?.ejercicios?.length > 0;
+  const cTxt = textoColor(diaData.color, tema);
+  const esEntreno = diaData.exercises.length > 0;
 
   return (
     <div style={{ marginBottom: 24 }}>
@@ -18,7 +18,7 @@ export default function DiaHeader() {
           <h1 style={{ fontFamily: "'Space Mono', monospace", fontSize: 30, fontWeight: 700, color: cTxt, lineHeight: 1 }}>
             {diaActivo}
           </h1>
-          <p style={{ color: "var(--text-2)", fontSize: 15, marginTop: 5 }}>{diaData?.label}</p>
+          <p style={{ color: "var(--text-2)", fontSize: 15, marginTop: 5 }}>{diaData.label}</p>
         </div>
         {prog && (
           <div style={{ textAlign: "right" }}>
@@ -31,7 +31,7 @@ export default function DiaHeader() {
       </div>
       {prog && (
         <div className="progress-bar-track" style={{ marginTop: 14 }}>
-          <div className="progress-bar-fill" style={{ width: `${prog.pct}%`, background: diaData?.color }} />
+          <div className="progress-bar-fill" style={{ width: `${prog.pct}%`, background: diaData.color }} />
         </div>
       )}
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, marginTop: 8 }}>

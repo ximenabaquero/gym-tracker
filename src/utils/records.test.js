@@ -1,25 +1,14 @@
 import { describe, it, expect } from "vitest";
 import { recordsHistoricos, recordsAntesDe, recordDeLaSemana, recordsDeLaSemana } from "./records.js";
-import { indexarMaxPesos, claveRegistro } from "./registros.js";
+import { indiceMaxPesos } from "./almacen.js";
+import { estadoConPesos } from "./estado.testutil.js";
 
 const W1 = "2026-07-06";
 const W2 = "2026-07-13";
 const W3 = "2026-07-20";
 
-// Construye `registros` a partir de {semana: {ejId: [pesos por serie]}}
-function registrosDe(mapa) {
-  const r = {};
-  for (const [semana, ejs] of Object.entries(mapa)) {
-    for (const [ejId, pesos] of Object.entries(ejs)) {
-      pesos.forEach((p, s) => {
-        if (p != null) r[claveRegistro(semana, ejId, s, "peso")] = String(p);
-      });
-    }
-  }
-  return r;
-}
-
-const indiceDe = (mapa) => indexarMaxPesos(registrosDe(mapa));
+// A partir de {semana: {exerciseKey: [pesos por serie]}}
+const indiceDe = (mapa) => indiceMaxPesos(estadoConPesos(mapa));
 
 describe("recordsHistoricos", () => {
   it("se queda con el mejor peso de cada ejercicio", () => {
@@ -105,9 +94,9 @@ describe("recordsDeLaSemana", () => {
   });
 });
 
-describe("el récord sigue al id, no al nombre", () => {
+describe("el récord sigue a la clave, no al nombre", () => {
   it("renombrar o mover de día no pierde el récord", () => {
-    // Las claves van por ejId: la rutina no interviene en el cálculo.
+    // Se cuenta por exerciseKey: la rutina no interviene en el cálculo.
     const idx = indiceDe({ [W1]: { ej_a: [50] }, [W2]: { ej_a: [70] } });
     expect(recordsHistoricos(idx).ej_a).toEqual({ peso: 70, semana: W2 });
   });

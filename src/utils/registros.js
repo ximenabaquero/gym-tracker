@@ -1,3 +1,6 @@
+// SOLO PARA LEER DATOS ANTIGUOS. Este es el formato plano de `gym_registros`, anterior a las
+// sesiones de esquemaV2.js. Lo usa migrateV1ToV2.js; el resto de la app pasa por almacen.js.
+
 // Lógica pura sobre el objeto `registros` (persistido en localStorage).
 // Claves v2 (esquema `gym_schema_version` = 2, ver utils/migraciones.js):
 //   `${semana}_${ejId}_${serie}_${tipo}`  (tipo: "check" | "peso" | "reps" | "rir") — por ID inmutable
@@ -10,6 +13,7 @@
 
 import { DIAS } from "../constants/rutina.js";
 import { getCurrentWeekKey, addDiasKey } from "./fecha.js";
+import { leerPeso } from "./peso.js";
 
 export function claveRegistro(semana, ejId, serie, tipo = "check") {
   return `${semana}_${ejId}_${serie}_${tipo}`;
@@ -40,7 +44,7 @@ export function indexarMaxPesos(registros) {
     if (!key.endsWith("_peso")) continue;
     const m = RE_PESO.exec(key);
     if (!m) continue;
-    const num = parseFloat(registros[key]);
+    const num = leerPeso(registros[key]);
     if (isNaN(num)) continue;
     const [, semana, ejId] = m;
     const deSemana = porSemana[semana] || (porSemana[semana] = {});
@@ -107,7 +111,7 @@ export function diaCompletado(registros, semana, dia, rutina) {
 export function calcular1RM(registros, semana, ejId, totalSeries, objetivo, desde = 0) {
   let max1rm = null;
   for (let s = desde; s < totalSeries; s++) {
-    const peso = parseFloat(registros[claveRegistro(semana, ejId, s, "peso")]);
+    const peso = leerPeso(registros[claveRegistro(semana, ejId, s, "peso")]);
     if (isNaN(peso) || peso <= 0) continue;
     const { reps } = repsEfectivas(registros, semana, ejId, s, objetivo);
     if (reps == null) continue;
@@ -142,7 +146,7 @@ export function volumenDia(registros, semana, dia, rutina) {
     const cal = seriesCalentamiento(e);
     for (let s = cal; s < e.series; s++) { // el calentamiento no es volumen de trabajo
       if (!registros[claveRegistro(semana, e.id, s, "check")]) continue;
-      const p = parseFloat(registros[claveRegistro(semana, e.id, s, "peso")]);
+      const p = leerPeso(registros[claveRegistro(semana, e.id, s, "peso")]);
       if (isNaN(p) || p <= 0) continue;
       const { reps, fuente } = repsEfectivas(registros, semana, e.id, s, e.reps);
       if (reps == null) continue;

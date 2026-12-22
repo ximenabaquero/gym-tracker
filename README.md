@@ -14,96 +14,81 @@ UI en español, mobile-first, tema claro/oscuro. Ver [`CLAUDE.md`](CLAUDE.md) pa
 - `npm run build-catalogo` — regenera el catálogo de ejercicios.
 - `npm run build-fuentes` — re-descarga las fuentes auto-hospedadas (`public/fonts/`).
 
-## Modelo de datos y versionado
+## Modelo de datos (`schemaVersion: 2`)
 
-Los datos persistidos tienen una **versión de esquema** (`gym_schema_version`). Al arrancar,
-`correrMigraciones()` ([`src/utils/migraciones.js`](src/utils/migraciones.js)) corre —una vez,
-síncrono, antes del render en [`src/main.jsx`](src/main.jsx)— las migraciones pendientes **en
-cadena** hasta `SCHEMA_VERSION`. Cada migración respalda los datos previos **antes** de tocar nada
-y es idempotente (el gate de versión corta si ya está al día).
+Todo el entrenamiento vive en un solo documento de `localStorage`, `gym_tracker_state`. El contrato
+está en [`src/utils/esquemaV2.js`](src/utils/esquemaV2.js) y está pensado para sincronizarse más
+adelante: UUID creados en el cliente, `updatedAt` en cada fila y borrado lógico con `deletedAt`.
 
-### Claves de `localStorage`
+```
+Estado          { schemaVersion, userSettings, routines[], sessions[] }
+userSettings    { schemaVersion, weeklyGoalDays, weeklyGoalHistory, defaultRestSeconds,
+                  defaultWeightStep, unit, updatedAt }
+Routine         { id, name, isActive, days[], updatedAt, deletedAt }
+  day           { id, weekday, label, color, exercises[] }
+  RoutineExercise { id, exerciseKey, libraryId, name, order, targetSets, targetReps, warmupSets,
+                    restSeconds, weightStep, supersetGroupId }
+WorkoutSession  { id, routineId, routineDayId, dayNameSnapshot, weekday, color, workoutDate, weekKey,
+                  startedAt, completedAt, lastSetAt, status, notes, exercises[], updatedAt, deletedAt }
+  SessionExercise { id, exerciseKey, libraryId, nameSnapshot, order, supersetGroupId, notes, sets[],
+                    updatedAt, deletedAt }
+    WorkoutSet  { id, setIndex, setType, weight, reps, targetReps, rir, completed, completedAt,
+                  updatedAt, deletedAt }
+```
 
-- `gym_rutina` — rutina por día: `{ [DIA]: { label, color, ejercicios: [{ id, nombre, series, reps, calentamiento?, catalogoId? }] } }`.
-  `calentamiento` = cuántas de las primeras series lo son; no suman volumen ni 1RM.
-  El `id` (`ej_…`) es **estable**: renombrar o mover un ejercicio no rompe su historial.
-- `gym_registros` — **historial plano** (fuente de verdad del entrenamiento):
-  - `${semana}_${ejId}_${serie}_check` → `true`
-  - `${semana}_${ejId}_${serie}_peso` → string (kg)
-  - `${semana}_${ejId}_${serie}_reps` → string (repeticiones reales; **ausente = las de la
-    rutina**, que es lo que hace que el volumen de antes sea estimado)
-  - `${semana}_${ejId}_${serie}_rir` → string "0"–"10" (repeticiones en reserva; **el 0 es
-    válido**, significa al fallo). Solo si se activa `gym_rir`.
-  - `${semana}_${dia}_nota` → string
-  - `${semana}_${dia}_inicio` / `_fin` → epoch ms (duración de la sesión; solo se escriben
-    entrenando de verdad, no al rellenar días pasados)
-  - `semana` = lunes ISO (`YYYY-MM-DD`), calendario **local**. Usa `claveRegistro`/`claveNota` de
-    [`src/utils/registros.js`](src/utils/registros.js) para no romper el formato.
-- `gym_data_v3` — **modelo de sesiones** (ver abajo).
+- **La rutina es la plantilla; la sesión, la foto.** Cada sesión lleva copiado lo que tocaba ese día.
+  Editar la rutina cambia, como mucho, la sesión de hoy (sin quitarle nada ya anotado); las de días
+  anteriores no se tocan. A mano sí se pueden corregir.
+- **`exerciseKey`** (`ej_…`) une cada ejercicio con su historial. No cambia al renombrarlo, moverlo,
+  exportarlo ni importarlo.
+- **Estado de la sesión:** `in_progress` al anotar lo primero, `completed` con todas las series
+  hechas, `abandoned` si acaba el día sin completarla. Los pesos de una abandonada sí cuentan para
+  los récords.
+- **`reps: null`** = las que tocaban (`targetReps`); el volumen que las usa se enseña con "≈".
+  **`rir: 0`** es válido: al fallo.
+- **`weekKey`** es el lunes de la semana de `workoutDate` (`YYYY-MM-DD`, calendario local). Los pesos
+  están en kg.
+- **Meta semanal:** por defecto, los días que se entrena. Se cambia en Rutina. `weeklyGoalHistory`
+  recuerda desde cuándo vale cada una, así que las semanas anteriores no se recalculan.
+
+### Cómo se guarda
+
+En disco va comprimido ([`src/utils/compactoV2.js`](src/utils/compactoV2.js)). Dos años con cinco días
+por semana ocupan unos 640.000 caracteres, frente a 1,4 millones con los dos formatos anteriores. En
+memoria y en las copias descargadas va el contrato completo.
+
+Otras claves:
+
 - Preferencias: `gym_theme`, `gym_timer_auto`, `gym_sonido`, `gym_onboarded`, `gym_nombre`, `gym_rir`.
-- Respaldos/diagnóstico: `gym_backup_v1`, `gym_backup_v2`, `gym_backup_pre_import`,
-  `gym_migracion_error`, `gym_error_ultimo`, `<clave>_corrupto`.
+- Respaldos y diagnóstico: `gym_tracker_backup_v1_<timestamp>`, `gym_backup_pre_import`,
+  `gym_tracker_state_corrupto`, `gym_migracion_error`, `gym_error_ultimo`; y de versiones
+  anteriores, `gym_backup_v1` y `gym_backup_v2`.
 
-### Historial de migraciones
+### Migración desde los formatos anteriores
 
-- **v1 → v2**: claves de registros por **nombre** → por **id** de ejercicio inmutable
-  (`${semana}_${dia}_${nombre}_…` → `${semana}_${ejId}_…`); fix de prefijos de semana en domingo
-  (bug de `toISOString` en zonas UTC+); backfill de `id`. Crudos v1 en `gym_backup_v1`.
-- **v2 → v3**: materializa el **modelo de sesiones** en `gym_data_v3`. Paso **no destructivo**: solo
-  **lee** `gym_rutina`/`gym_registros` y **escribe** `gym_data_v3`; ante un fallo el historial queda
-  intacto y la app sigue en v2. Crudos v2 en `gym_backup_v2`.
-- **v3 → v4**: `gym_data_v3` pasa a guardarse en **formato compacto** ([`src/utils/compacto.js`](src/utils/compacto.js)):
-  nombres de ejercicio izados a un diccionario, ids deterministas derivados y campos con valor por
-  defecto omitidos. Medido sobre un año de historial: **2.119 KB → 423 KB (80% menos)**, y el total
-  de `localStorage` baja de 2.893 KB a 811 KB. El modelo en memoria no cambia; el lector acepta los
-  dos formatos. **Sin respaldo a propósito**: la transformación es reversible y `gym_registros` ni se
-  toca, así que en su lugar la migración **comprueba la ida y vuelta antes de escribir** — si no
-  reproduce el documento exacto, no versiona y deja el formato anterior.
+[`src/utils/migrateV1ToV2.js`](src/utils/migrateV1ToV2.js) convierte cualquier formato anterior
+(`gym_rutina` + `gym_registros` + `gym_data_v3`, esquemas 1 a 4). Es pura, determinista e idempotente:
+los UUID de lo migrado salen de los propios datos. La lanza
+[`src/utils/persistenciaV2.js`](src/utils/persistenciaV2.js) al abrir la app, en este orden:
 
-## Modelo de sesiones (`gym_data_v3`)
+1. copia intacta de las claves antiguas en `gym_tracker_backup_v1_<timestamp>`;
+2. migrar;
+3. escribir;
+4. releer y comparar con lo migrado;
+5. solo entonces, borrar las claves antiguas.
 
-`gym_data_v3 = { sesiones: WorkoutSession[], series: WorkoutSet[] }`. Lógica pura en
-[`src/utils/sesiones.js`](src/utils/sesiones.js) (`materializarSesiones`, `metaEjercicio`,
-selectores `sesionesDeSemana`/`setsDeSesion`).
-
-```
-WorkoutSession { id, routineDayId, routineDayLabel, weekKey, startedAt, finishedAt, status, notes, legacy }
-WorkoutSet     { id, sessionId, routineExerciseId, exerciseNameSnapshot, setNumber, weightKg,
-                 reps, repsSource, targetRepsSnapshot, rir, type, completed, completedAt,
-                 orphaned, legacy, conflicto? }
-```
-
-**Fase 1 (actual):** `gym_data_v3` es una **vista derivada** de `(rutina, registros)`. La migración
-lo siembra y `GymContext` lo re-materializa (con debounce, solo si cambió) y persiste. Tiene
-**consistencia eventual ≤400 ms**: `gym_registros` (la fuente de verdad) se escribe síncrono y v3
-puede quedar hasta ~400 ms atrasado; al desmontar se cancela el timer a propósito (sin flush, para
-evitar escrituras obsoletas) y se repara en el siguiente montaje — no hay pérdida de datos.
-Garantías del modelo (`materializarSesiones` es pura y determinista):
-
-- **IDs deterministas**, no aleatorios: `set_legacy_${weekKey}_${ejId}_${setNumber}` y
-  `ses_legacy_${weekKey}_${routineDayId}` (huérfanos: `ses_legacy_${weekKey}_orphan`). Dos
-  materializaciones de los mismos datos son profundamente iguales (ids y orden incluidos).
-- **`completed`** sale solo de la clave `_check`. Peso escrito sin completar ⇒ `completed:false`
-  (la serie **sí** se materializa). Check sin peso ⇒ `completed:true`, `weightKg:null`.
-- **`reps` real vs objetivo**: v2 no guardó reps reales, así que `reps:null` y `repsSource:null`;
-  las repeticiones objetivo de la rutina van en `targetRepsSnapshot` (nunca en `reps`). Para volumen
-  histórico estimado hay `volumenEstimadoLegado()`, marcado explícitamente como estimado.
-- **Snapshots congelados**: la firma es `materializarSesiones({ rutina, registros, previo })`; con el
-  documento `previo`, renombrar o mover un ejercicio **no** reescribe sus sesiones anteriores
-  (se conservan `exerciseNameSnapshot`, `routineDayId/Label`, `sessionId`, `targetRepsSnapshot`).
-- **Nada se pierde**: los ejercicios borrados se materializan como sesión `orphan` (`orphaned:true`);
-  las claves ilegibles y los conflictos de id van a `diagnostico` (`{ clavesNoReconocidas, conflictos,
-  orfanadas, incompletas }`); y todo sigue intacto en `gym_registros`.
-
-**Fase 2 (siguiente):** el tracker escribirá `WorkoutSet`s directamente (reps/RIR reales, marcas de
-tiempo, sesión activa/reanudable) y las sesiones pasarán a ser la fuente canónica.
+Si algo falla o no cabe, las claves antiguas se quedan como estaban, la app avisa y lo reintenta en el
+siguiente guardado. `registros.js`, `sesiones.js`, `compacto.js` y `migraciones.js` se conservan solo
+para poder leer esos datos.
 
 ## Respaldo / restauración
 
-`exportarRespaldo()` descarga un JSON `{ app, schemaVersion, exportedAt, rutina, registros, prefs }`.
-`restaurarRespaldo(file)` valida (`validarRespaldo`), normaliza respaldos viejos al vuelo
-(`normalizarRespaldo`, migra v1 y **sanea** la rutina con `sanearRutina`: los 7 días presentes,
-`ejercicios` siempre array y cada ejercicio con id/series/reps usables — `validarRespaldo` solo
-comprueba que sea un objeto plano, así que un respaldo con días faltantes tumbaba el tracker),
-guarda un rollback en `gym_backup_pre_import` y reescribe los datos; las sesiones se **reconstruyen** desde los `registros` restaurados (no se confía en un
-`gym_data_v3` externo). Ver [`src/utils/respaldo.js`](src/utils/respaldo.js).
+En la app: pestaña **Rutina → Copia de seguridad** (descargar y restaurar), **Restaurar una copia**
+en la bienvenida (teléfono nuevo) y el aviso que sale cuando no se pudo guardar.
+
+`exportarRespaldo()` descarga un JSON `{ app, schemaVersion, exportedAt, userSettings, routines,
+sessions, prefs }`. `restaurarRespaldo(file)` valida (`validarRespaldo`), convierte
+(`normalizarRespaldo`), guarda lo que había en `gym_backup_pre_import` y lo sustituye. Las copias de
+versiones anteriores (`{ rutina, registros }`) siguen sirviendo: pasan por `migrateV1ToV2`. Las dos se
+distinguen por su contenido, no por `schemaVersion`. Ver
+[`src/utils/respaldo.js`](src/utils/respaldo.js).

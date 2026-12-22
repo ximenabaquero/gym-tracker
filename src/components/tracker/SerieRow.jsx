@@ -2,44 +2,42 @@ import { useCallback } from "react";
 import { useGym } from "../../context/GymContext.jsx";
 import { useCampoDiferido } from "../../hooks/useCampoDiferido.js";
 import { textoColor } from "../../utils/color.js";
-import { esCalentamiento } from "../../utils/almacen.js";
+import { fmtPeso } from "../../utils/formato.js";
 
-export default function SerieRow({ ej, totalSeries, serie, ejIdx, color }) {
-  const {
-    serieHecha, getPeso, getPesoAnterior, getReps, setReps,
-    getRir, setRir, rirActivo,
-    toggleSerie, ajustarPeso, setPeso, propagarPeso, tema,
-  } = useGym();
+// `serie` es la fila de la sesión (o de lo que toca, si aún no hay sesión); `numero`, el que
+// se enseña.
+export default function SerieRow({ ej, serie, numero, ejIdx, color }) {
+  const { ajustes, rirActivo, setReps, setRir, toggleSerie, ajustarPeso, setPeso, propagarPeso, tema } = useGym();
+  const clave = ej.exerciseKey;
+  const { setIndex, completed: hecha, weight, reps, rir, targetReps } = serie;
 
-  const hecha = serieHecha(ej.id, serie);
-  const peso = getPeso(ej.id, serie);
-  const pesoAnt = getPesoAnterior(ej.id, serie);
+  const peso = weight === null ? "" : fmtPeso(weight);
+  const pesoAnt = serie.pesoAnterior === null ? "" : fmtPeso(serie.pesoAnterior);
   const cTxt = textoColor(color, tema);
-  const calentamiento = esCalentamiento(ej, serie);
-  // Reps anotadas. Vacío significa "hice las que marca la rutina", así que el objetivo
-  // va de placeholder: solo se teclea aquí cuando el día se salió del plan.
-  const reps = getReps(ej.id, serie);
+  const calentamiento = serie.setType === "warmup";
+  const paso = ej.weightStep ?? ajustes.defaultWeightStep;
 
+  // Reps vacías significa "hice las que marca la rutina", así que el objetivo va de
+  // placeholder: solo se teclea aquí cuando el día se salió del plan.
   // Peso y reps se escriben en local y se confirman al salir del campo: con historial
   // largo, actualizar el estado global en cada tecla hacía el tecleo inusable.
   const campoPeso = useCampoDiferido(
     peso,
-    useCallback((v) => setPeso(ej.id, serie, v), [setPeso, ej.id, serie])
+    useCallback((v) => setPeso(clave, setIndex, v), [setPeso, clave, setIndex])
   );
   const campoReps = useCampoDiferido(
     reps === null ? "" : String(reps),
-    useCallback((v) => setReps(ej.id, serie, v), [setReps, ej.id, serie])
+    useCallback((v) => setReps(clave, setIndex, v), [setReps, clave, setIndex])
   );
 
   // RIR: va en la fila de ayuda, no en la principal — esa ya ocupa los 300 px
   // disponibles en un móvil de 390 y no cabe un control más.
-  const rir = getRir(ej.id, serie);
   const campoRir = useCampoDiferido(
     rir === null ? "" : String(rir),
-    useCallback((v) => setRir(ej.id, serie, v), [setRir, ej.id, serie])
+    useCallback((v) => setRir(clave, setIndex, v), [setRir, clave, setIndex])
   );
 
-  const mostrarTodas = peso && serie === 0 && totalSeries > 1;
+  const mostrarTodas = peso && numero === 1 && ej.sets.length > 1;
   const mostrarPrev = !peso && pesoAnt;
 
   return (
@@ -48,8 +46,8 @@ export default function SerieRow({ ej, totalSeries, serie, ejIdx, color }) {
       <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
         <button
           className={"serie-circle" + (hecha ? " hecha" : "") + (calentamiento ? " calentamiento" : "")}
-          onClick={() => toggleSerie(ej.id, totalSeries, serie, ejIdx)}
-          aria-label={`Serie ${serie + 1}${calentamiento ? " (calentamiento)" : ""}, ${hecha ? "completada" : "pendiente"}`}
+          onClick={() => toggleSerie(clave, setIndex, ejIdx)}
+          aria-label={`Serie ${numero}${calentamiento ? " (calentamiento)" : ""}, ${hecha ? "completada" : "pendiente"}`}
           aria-pressed={hecha}
           title={calentamiento ? "Calentamiento: no cuenta como volumen de trabajo" : undefined}
           style={calentamiento ? {
@@ -61,29 +59,29 @@ export default function SerieRow({ ej, totalSeries, serie, ejIdx, color }) {
             background: hecha ? color : "transparent",
             borderColor: color,
           }}
-        >{serie + 1}</button>
-        <button className="pw-step" onClick={() => ajustarPeso(ej.id, serie, -2.5)} title="−2.5 kg" aria-label="Bajar 2.5 kilos">−</button>
+        >{numero}</button>
+        <button className="pw-step" onClick={() => ajustarPeso(clave, setIndex, -paso)} title={`−${paso} kg`} aria-label={`Bajar ${paso} kilos`}>−</button>
         <input
           className="peso-input"
-          type="text" inputMode="decimal" placeholder={pesoAnt ? `${pesoAnt}` : "kg"}
+          type="text" inputMode="decimal" placeholder={pesoAnt || "kg"}
           value={campoPeso.valor}
           onChange={(e) => campoPeso.alEscribir(e.target.value)}
           onBlur={campoPeso.alSalir}
           onFocus={(e) => e.target.select()}
-          aria-label={`Peso de la serie ${serie + 1} en kilos`}
+          aria-label={`Peso de la serie ${numero} en kilos`}
           style={hecha ? { borderColor: color + "70" } : {}}
         />
-        <button className="pw-step" onClick={() => ajustarPeso(ej.id, serie, 2.5)} title="+2.5 kg" aria-label="Subir 2.5 kilos">+</button>
+        <button className="pw-step" onClick={() => ajustarPeso(clave, setIndex, paso)} title={`+${paso} kg`} aria-label={`Subir ${paso} kilos`}>+</button>
         <span className="reps-x" aria-hidden="true">×</span>
         <input
           className={"reps-input" + (reps !== null ? " anotada" : "")}
-          type="text" inputMode="numeric" placeholder={ej.reps != null ? String(ej.reps) : "reps"}
+          type="text" inputMode="numeric" placeholder={targetReps !== null ? String(targetReps) : "reps"}
           value={campoReps.valor}
           onChange={(e) => campoReps.alEscribir(e.target.value.replace(/\D/g, "").slice(0, 3))}
           onBlur={campoReps.alSalir}
           onFocus={(e) => e.target.select()}
-          aria-label={`Repeticiones de la serie ${serie + 1}${ej.reps != null ? `, ${ej.reps} si no anotas otra cosa` : ""}`}
-          title={reps !== null ? "Repeticiones que hiciste" : `Vacío = las ${ej.reps} de la rutina`}
+          aria-label={`Repeticiones de la serie ${numero}${targetReps !== null ? `, ${targetReps} si no anotas otra cosa` : ""}`}
+          title={reps !== null ? "Repeticiones que hiciste" : `Vacío = las ${targetReps ?? ""} de la rutina`}
         />
       </div>
 
@@ -100,7 +98,7 @@ export default function SerieRow({ ej, totalSeries, serie, ejIdx, color }) {
                 onChange={(e) => campoRir.alEscribir(e.target.value.replace(/\D/g, "").slice(0, 2))}
                 onBlur={campoRir.alSalir}
                 onFocus={(e) => e.target.select()}
-                aria-label={`Repeticiones en reserva de la serie ${serie + 1}`}
+                aria-label={`Repeticiones en reserva de la serie ${numero}`}
                 title="Repeticiones en reserva: cuántas más podrías haber hecho (0 = al fallo)"
               />
             </span>
@@ -108,7 +106,7 @@ export default function SerieRow({ ej, totalSeries, serie, ejIdx, color }) {
           {mostrarTodas && (
             <button
               className="chip-btn"
-              onClick={() => propagarPeso(ej.id, serie, totalSeries, peso)}
+              onClick={() => propagarPeso(clave, setIndex, peso)}
               style={{ color: cTxt }}
               title="Aplicar este peso a todas las series"
             >= todas</button>
@@ -116,7 +114,7 @@ export default function SerieRow({ ej, totalSeries, serie, ejIdx, color }) {
           {mostrarPrev && (
             <button
               className="chip-btn"
-              onClick={() => setPeso(ej.id, serie, String(pesoAnt))}
+              onClick={() => setPeso(clave, setIndex, pesoAnt)}
               style={{ color: "var(--text-3)" }}
               title="Usar el peso de la semana pasada"
             >↑ {pesoAnt} kg</button>

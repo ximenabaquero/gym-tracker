@@ -9,21 +9,21 @@ sin backend — todo en `localStorage`). Implementas features completas de punta
 
 ## Mapa de la app
 - **Estado y lógica**: `src/context/GymContext.jsx` expone todo vía `useGym()`
-  (`rutina`, `registros`, `semana`, `diaActivo`, pesos/series/notas, timer, toast, streak,
+  (`estado`, `rutina`, `dias`, `ajustes`, `semana`, `diaActivo`, toast, streak,
   y acciones como `toggleSerie`, `guardarRutina`, `compartir`, `irAVista`).
-- **Lógica pura**: `src/utils/` (`fecha.js`, `registros.js`, `resumen.js`).
-- **Hooks**: `src/hooks/` (`useLocalStorage`, `useTimer`, `useToast`).
+- **Lógica pura**: `src/utils/` (`esquemaV2.js`, `almacen.js`, `fecha.js`, `resumen.js`).
+- **Hooks**: `src/hooks/` (`useEstado`, `useLocalStorage`, `useTimer`, `useToast`).
 - **Vistas**: `components/tracker/` (Hoy), `components/historial/`, `components/editor/`.
   `App.jsx` cambia entre ellas según `vista`. Para una vista nueva: añade su id en `TabBar`
   (`components/layout/TabBar.jsx`), su rama en `App.jsx` y su carpeta en `components/`.
 - **Estilos**: tokens en `styles/theme.css`; ver convenciones en `CLAUDE.md`.
 
 ## Cómo trabajar
-1. Añade/ajusta la **lógica pura** en `utils/` (funciones que reciben `registros`/`rutina`/`semana`).
+1. Añade/ajusta la **lógica pura** en `utils/` (funciones que reciben `estado`/`semana`).
 2. Expón el nuevo estado/acciones desde **`GymContext`** (no hagas prop-drilling profundo).
 3. Crea componentes pequeños con responsabilidad única que consuman `useGym()`.
-4. Respeta el modelo de claves de `localStorage` y usa `claveRegistro(...)`; si cambia el
-   esquema, escribe una migración (hay datos reales).
+4. Lee y escribe entrenamientos solo con `utils/almacen.js`; si cambia el esquema
+   (`esquemaV2.js`), escribe una migración (hay datos reales).
 5. Mantén el look actual y los tokens de tema (claro/oscuro), mobile-first.
 
 Verifica con `npm run build` (y `npm run dev` si necesitas probar interacción). Para trabajo

@@ -1,26 +1,30 @@
 import { useMemo, useState } from "react";
 import { createPortal } from "react-dom";
+import { useGym } from "../../context/GymContext.jsx";
 import { useCatalogo } from "../../hooks/useCatalogo.js";
 import { useOverlay } from "../../hooks/useOverlay.js";
 import { GRUPOS_ES, EQUIPO_ES } from "../../constants/catalogo.js";
-import { filtrarCatalogo, urlImagen, musculoES, equipoES, nombreES } from "../../utils/catalogo.js";
+import { diaDeRutina } from "../../utils/esquemaV2.js";
+import { filtrarCatalogo, musculoES, equipoES, nombreES } from "../../utils/catalogo.js";
 import EjercicioDetalle from "./EjercicioDetalle.jsx";
+import GuiaHoy from "./GuiaHoy.jsx";
+import Thumb from "./Thumb.jsx";
 import styles from "./CatalogoModal.module.css";
 
 const PAGINA = 50;
 
-function Thumb({ ej }) {
-  const [fallo, setFallo] = useState(false);
-  if (fallo) return <div className={styles.thumbFallback}>💪</div>;
-  // crossOrigin: ver la nota de runtimeCaching en vite.config.js.
-  return <img src={urlImagen(ej)} alt="" loading="lazy" crossOrigin="anonymous" className={styles.thumb} onError={() => setFallo(true)} />;
-}
-
 // Catálogo de 1.324 ejercicios. modo="seleccionar" (desde el editor: tap en una
-// fila elige el ejercicio) o modo="explorar" (tap abre el detalle).
+// fila elige el ejercicio) o modo="explorar" (tap abre el detalle). Al explorar hay dos
+// pestañas: "Hoy" (los ejercicios de hoy y cómo se hacen; se abre en ella si hoy se entrena)
+// y "Todos".
 // textoInicial prellena la búsqueda (flujo "vincular ejercicio existente").
 export default function CatalogoModal({ modo = "explorar", onSelect, onClose, textoInicial = "" }) {
+  const { rutina, hoy, vincularAlCatalogo } = useGym();
   const { lista, cargando, error, reintentar } = useCatalogo();
+  const explorando = modo === "explorar";
+  const [pestana, setPestana] = useState(explorando && diaDeRutina(rutina, hoy)?.exercises.length ? "hoy" : "todos");
+  const [guiaAbierta, setGuiaAbierta] = useState(null); // exerciseKey del ejercicio de hoy que se está viendo
+  const [vinculando, setVinculando] = useState(null); // ejercicio de hoy al que se le busca guía
   const [texto, setTexto] = useState(textoInicial);
   const [grupo, setGrupo] = useState("");
   const [equipo, setEquipo] = useState("");
@@ -58,6 +62,31 @@ export default function CatalogoModal({ modo = "explorar", onSelect, onClose, te
         <button className="icon-btn" onClick={onClose} aria-label="Cerrar catálogo">✕</button>
       </div>
 
+      {explorando && (
+        <div className={styles.pestanas} role="tablist" aria-label="Qué ejercicios ver">
+          {[["hoy", "Hoy"], ["todos", "Todos"]].map(([id, texto]) => (
+            <button
+              key={id}
+              role="tab"
+              aria-selected={pestana === id}
+              className={styles.pestana}
+              onClick={() => setPestana(id)}
+            >
+              {texto}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {pestana === "hoy" ? (
+        <GuiaHoy
+          abierto={guiaAbierta}
+          onAbrir={setGuiaAbierta}
+          onVincular={setVinculando}
+          onVerTodo={() => setPestana("todos")}
+        />
+      ) : (
+      <>
       <div className={styles.filtros}>
         <input
           className={styles.busqueda}
@@ -146,6 +175,21 @@ export default function CatalogoModal({ modo = "explorar", onSelect, onClose, te
           </button>
         )}
       </div>
+      </>
+      )}
+
+      {vinculando && (
+        <CatalogoModal
+          modo="seleccionar"
+          textoInicial={vinculando.name}
+          onSelect={(item) => {
+            vincularAlCatalogo(vinculando.exerciseKey, item.id);
+            setVinculando(null);
+            setGuiaAbierta(vinculando.exerciseKey); // se tocó para ver cómo se hace: se enseña ya
+          }}
+          onClose={() => setVinculando(null)}
+        />
+      )}
 
       {detalle && (
         <EjercicioDetalle

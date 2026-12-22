@@ -1,3 +1,6 @@
+// SOLO PARA LEER DATOS ANTIGUOS: el documento `gym_data_v3`, derivado del historial plano. Lo
+// usa migrateV1ToV2.js. El modelo actual está en esquemaV2.js.
+
 // Modelo de sesiones (esquema v3). Lógica PURA, sin React ni localStorage.
 //
 // El historial "plano" (gym_registros, claves v2 `${semana}_${ejId}_${serie}_${tipo}`
@@ -14,6 +17,7 @@
 
 import { DIAS } from "../constants/rutina.js";
 import { seriesCalentamiento } from "./registros.js";
+import { leerPeso } from "./peso.js";
 
 const RE_FECHA = /^\d{4}-\d{2}-\d{2}$/;
 const LABEL_ORPHAN = "Ejercicios eliminados";
@@ -133,7 +137,7 @@ export function materializarSesiones({ rutina, registros, previo } = {}) {
       const r = parseInt(val, 10);
       if (Number.isFinite(r) && r >= 0 && r <= 10) { rires.set(celda, r); celdas.add(celda); }
     } else {
-      const p = parseFloat(val);
+      const p = leerPeso(val);
       pesos.set(celda, isNaN(p) ? null : p);
       celdas.add(celda);
     }

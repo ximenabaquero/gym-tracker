@@ -3,15 +3,15 @@ import { useGym } from "../../context/GymContext.jsx";
 import { useCampoDiferido } from "../../hooks/useCampoDiferido.js";
 
 export default function NotasDia() {
-  const { rutina, diaActivo, getNota, setNota } = useGym();
+  const { dias, diaActivo, setNota } = useGym();
+  const { exercises, notes } = dias[diaActivo];
   // Igual que los pesos: aquí se escriben frases enteras, así que una actualización
   // global por tecla era lo más caro de toda la vista.
   const campo = useCampoDiferido(
-    getNota(diaActivo),
+    notes,
     useCallback((v) => setNota(diaActivo, v), [setNota, diaActivo])
   );
-  const hayEjercicios = rutina[diaActivo]?.ejercicios?.length > 0;
-  if (!hayEjercicios) return null;
+  if (!exercises.length && !notes) return null;
 
   return (
     <div style={{ marginTop: 20, marginBottom: 8 }}>

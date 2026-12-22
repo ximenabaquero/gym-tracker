@@ -1,11 +1,11 @@
 // Récords personales (PR): el mejor peso registrado en cada ejercicio.
 //
-// Se apoya en el índice de `indexarMaxPesos` (`{semana → {ejId → maxPeso}}`), el mismo
+// Se apoya en `indiceMaxPesos` del almacén (`{semana → {exerciseKey → maxPeso}}`), el mismo
 // que usa el historial, para que el "65 kg max" de una sparkline y el récord de esa
 // misma barra NUNCA se contradigan. Eso implica contar cualquier serie con peso
 // anotado, esté marcada o no — es el criterio que la app ya venía mostrando.
 //
-// El récord va por `ejId` (id inmutable), así que renombrar un ejercicio o moverlo de
+// El récord va por `exerciseKey` (aquí `ejId`), que no cambia, así que renombrar un ejercicio o moverlo de
 // día conserva su récord, igual que el resto del historial.
 
 // Mejor peso de cada ejercicio en TODO el historial.

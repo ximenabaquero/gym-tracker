@@ -3,18 +3,18 @@ import { textoColor } from "../../utils/color.js";
 import { fmtVolumen, fmtDuracion } from "../../utils/formato.js";
 
 export default function CelebracionDia() {
-  const { rutina, diaActivo, progresoDia, volumenDia, duracionDia, streak, compartir, tema, recordDeSemana } = useGym();
-  const diaData = rutina[diaActivo];
-  const cTxt = textoColor(diaData?.color, tema);
+  const { dias, diaActivo, progresoDia, volumenDia, duracionDia, streak, compartir, tema, recordDeSemana } = useGym();
+  const diaData = dias[diaActivo];
+  const cTxt = textoColor(diaData.color, tema);
   const prog = progresoDia(diaActivo);
   const vol = volumenDia(diaActivo);
   const minutos = duracionDia(diaActivo);
 
-  const completo = prog && prog.pct === 100 && diaData?.ejercicios?.length > 0;
+  const completo = prog && prog.pct === 100 && diaData.exercises.length > 0;
   if (!completo) return null;
 
   // Récords batidos en los ejercicios de este día.
-  const records = diaData.ejercicios.filter((e) => recordDeSemana(e.id));
+  const records = diaData.exercises.filter((e) => recordDeSemana(e.exerciseKey));
 
   return (
     <div className="celeb" style={{
@@ -35,7 +35,7 @@ export default function CelebracionDia() {
         <p style={{ marginTop: 10 }}>
           <span className="pr-badge nuevo" style={{ fontSize: 12, padding: "4px 10px" }}>
             🏆 {records.length === 1
-              ? `récord en ${records[0].nombre}`
+              ? `récord en ${records[0].name}`
               : `${records.length} récords nuevos`}
           </span>
         </p>

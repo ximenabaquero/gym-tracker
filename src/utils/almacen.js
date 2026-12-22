@@ -1,204 +1,295 @@
-// LA ÚNICA CAPA QUE SABE CÓMO ESTÁ GUARDADO EL ENTRENAMIENTO.
+// Lecturas y escrituras de entrenamiento sobre el estado v2 (ver esquemaV2.js).
 //
-// Todo lo que lee o escribe entrenamientos pasa por aquí y habla en términos del
-// dominio ("el peso de esta serie", "la nota de este día"), no de claves de
-// localStorage. Ni `GymContext` ni los componentes vuelven a construir una clave.
+// Todo lo que lee o escribe un entrenamiento pasa por aquí y habla en términos del dominio
+// ("el peso de esta serie", "la nota de este día"). El contexto y los componentes no
+// recorren `sessions` por su cuenta.
 //
-// POR QUÉ: la Fase 2 del modelo de sesiones cambia DÓNDE se guarda el entrenamiento.
-// Cambiar el almacén y las quince lecturas repartidas por la app en el mismo
-// movimiento es justo donde las migraciones salen mal. Con esta capa, ese cambio se
-// reduce a reescribir el interior de este archivo: los llamantes no se enteran.
+// La pieza central es la VISTA DE UN DÍA (`vistaDeDia`): si ese día tiene sesión, enseña la
+// sesión tal como quedó; si no, lo que tocaría según la rutina. Las pantallas pintan la vista
+// y no necesitan saber de cuál de las dos sale.
 //
-// `datos` es OPACO a propósito. Hoy es el mapa plano `gym_registros`; mañana será el
-// documento de sesiones. Quien llama no debe asumir su forma.
-//
-// Las escrituras son PURAS: devuelven un `datos` nuevo y no mutan el que reciben, para
-// poder usarlas dentro de un updater de `setState`.
+// Las escrituras son PURAS: devuelven un estado nuevo, o el MISMO si no cambia nada, para
+// poder usarlas dentro de un updater de `setState`. Reciben el contexto de la edición:
+//   ctx = { semana, dia, fechaHoy, ahora, enVivo }
+//     semana/dia — qué día se está editando.  fechaHoy — la fecha de la jornada.
+//     ahora      — ISO, se calcula fuera del updater.
+//     enVivo     — se está entrenando ahora mismo. Rellenar un día pasado no lo es, y por
+//                  eso no deja horas: fabricaría una duración falsa.
 
+import { DIAS } from "../constants/rutina.js";
 import { addDiasKey } from "./fecha.js";
-import {
-  claveRegistro, claveNota, claveTiempo,
-  progresoDia as _progresoDia,
-  diaCompletado as _diaCompletado,
-  calcular1RM as _calcular1RM,
-  volumenDia as _volumenDia,
-  calcularStreak as _calcularStreak,
-  indexarMaxPesos as _indexarMaxPesos,
-  maxPesoDe as _maxPesoDe,
-  repsAnotadas as _repsAnotadas,
-  repsEfectivas as _repsEfectivas,
-  rirAnotado as _rirAnotado,
-  seriesCalentamiento as _seriesCalentamiento,
-  esCalentamiento as _esCalentamiento,
-} from "./registros.js";
-import { progresionEjercicio as _progresionEjercicio } from "./progresion.js";
+import { actualizar, mapearSiCambia, iniciarSesion, estadoDe } from "./sesionActiva.js";
+import { rutinaActiva, diaDeRutina, vivos, numeroONull, repsONull, rirONull } from "./esquemaV2.js";
 
-// ---------------------------------------------------------------- lecturas puntuales
+export { seriesCalentamiento } from "./esquemaV2.js";
+export { rachaSemanal, metaDeSemana, conMetaSemanal } from "./racha.js";
+export { progresionEjercicio as progresionDeEjercicio } from "./progresion.js";
 
-// Peso anotado en una serie, como string ("" si no hay). Es string y no número
-// porque el input lo edita en crudo: "62.5", "62." mientras se escribe, etc.
-export function pesoDeSerie(datos, semana, ejId, serie) {
-  return datos[claveRegistro(semana, ejId, serie, "peso")] || "";
+// ---------------------------------------------------------------- vistas
+
+const esDe = (semana, dia) => (s) => !s.deletedAt && s.weekKey === semana && s.weekday === dia;
+
+export function sesionDe(estado, semana, dia) {
+  return estado.sessions.find(esDe(semana, dia)) ?? null;
 }
 
-// Peso de esa misma serie la semana pasada, para sugerirlo. null si no hay.
-export function pesoDeLaSemanaAnterior(datos, semana, ejId, serie) {
-  return datos[claveRegistro(addDiasKey(semana, -7), ejId, serie, "peso")] || null;
-}
-
-export function serieCompletada(datos, semana, ejId, serie) {
-  return !!datos[claveRegistro(semana, ejId, serie, "check")];
-}
-
-// ¿Están hechas TODAS las series hasta `serie` (incluida)? Es lo que decide si tocar
-// un círculo marca hasta ahí o desmarca desde ahí.
-export function completasHasta(datos, semana, ejId, serie) {
-  for (let s = 0; s <= serie; s++) {
-    if (!datos[claveRegistro(semana, ejId, s, "check")]) return false;
+// Pesos de una semana por ejercicio y serie, para sugerirlos en la siguiente.
+function pesosDeSemana(estado, semana) {
+  const pesos = new Map();
+  for (const s of estado.sessions) {
+    if (s.deletedAt || s.weekKey !== semana) continue;
+    for (const e of vivos(s.exercises)) {
+      for (const x of vivos(e.sets)) {
+        if (x.weight !== null) pesos.set(`${e.exerciseKey}|${x.setIndex}`, x.weight);
+      }
+    }
   }
-  return true;
+  return pesos;
 }
 
-// Repeticiones REALES anotadas, o null si se hicieron las de la rutina.
-export const repsDeSerie = (datos, semana, ejId, serie) => _repsAnotadas(datos, semana, ejId, serie);
+// Un ejercicio tal como se pinta en Hoy: mismos nombres que en la rutina (`name`,
+// `targetSets`…) y sus series dentro.
+function vistaEjercicio(base, sets, anteriores) {
+  const trabajo = sets.find((s) => s.setType !== "warmup") ?? sets[0];
+  return {
+    ...base,
+    targetSets: sets.length,
+    targetReps: trabajo?.targetReps ?? null,
+    warmupSets: sets.filter((s) => s.setType === "warmup").length,
+    sets: sets.map((s) => ({ ...s, pesoAnterior: anteriores.get(`${base.exerciseKey}|${s.setIndex}`) ?? null })),
+  };
+}
 
-// Las que cuentan, con su procedencia: { reps, fuente: "manual" | "target" }.
-export const repsEfectivas = (datos, semana, ejId, serie, objetivo) =>
-  _repsEfectivas(datos, semana, ejId, serie, objetivo);
+function construirVista(estado, semana, dia, anteriores) {
+  const rutina = rutinaActiva(estado);
+  const plan = diaDeRutina(rutina, dia);
+  const guardada = sesionDe(estado, semana, dia);
+  const enRutina = new Map((rutina?.days ?? []).flatMap((d) => d.exercises.map((e) => [e.exerciseKey, e])));
+  // Sin sesión se pinta la que se crearía al anotar algo, así las dos ramas son la misma.
+  const sesion = guardada ?? iniciarSesion(rutina, semana, dia, "");
+  const exercises = vivos(sesion.exercises)
+    .sort((a, b) => a.order - b.order)
+    .map((e) => {
+      const r = enRutina.get(e.exerciseKey);
+      return vistaEjercicio({
+        exerciseKey: e.exerciseKey,
+        name: e.nameSnapshot,
+        // La guía y los ajustes de comodidad no son historial: valen los de ahora.
+        libraryId: e.libraryId ?? r?.libraryId ?? null,
+        restSeconds: r?.restSeconds ?? null,
+        weightStep: r?.weightStep ?? null,
+        supersetGroupId: e.supersetGroupId,
+      }, vivos(e.sets).sort((a, b) => a.setIndex - b.setIndex), anteriores);
+    })
+    .filter((e) => e.sets.length > 0);
+  return {
+    weekday: dia,
+    label: sesion.dayNameSnapshot || plan?.label || "",
+    color: sesion.color ?? plan?.color ?? "#888",
+    notes: sesion.notes,
+    sesion: guardada,
+    exercises,
+  };
+}
 
-// RIR anotado en una serie (0-10), o null. El 0 cuenta: es "hasta el fallo".
-export const rirDeSerie = (datos, semana, ejId, serie) => _rirAnotado(datos, semana, ejId, serie);
+export function vistaDeDia(estado, semana, dia) {
+  return construirVista(estado, semana, dia, pesosDeSemana(estado, addDiasKey(semana, -7)));
+}
 
-// Una sesión más larga que esto no es una sesión: es que se marcaron series por la
-// mañana y alguna más por la noche. Preferimos no enseñar nada a enseñar un número
-// que sabemos falso.
+// Los 7 días de una semana: `{ LUNES: vista, … }`.
+export function vistaDeSemana(estado, semana) {
+  const anteriores = pesosDeSemana(estado, addDiasKey(semana, -7));
+  return Object.fromEntries(DIAS.map((dia) => [dia, construirVista(estado, semana, dia, anteriores)]));
+}
+
+// ---------------------------------------------------------------- derivados de una vista
+
+// `{ total, hechas, pct }`, o null si ese día no hay nada que hacer.
+export function progresoDeDia(vista) {
+  const series = vista.exercises.flatMap((e) => e.sets);
+  if (!series.length) return null;
+  const total = series.length;
+  // Una sesión antigua puede darse por completada aunque le quede una serie suelta.
+  const hechas = diaCompletado(vista) ? total : series.filter((s) => s.completed).length;
+  return { total, hechas, pct: Math.round((hechas / total) * 100) };
+}
+
+export function diaCompletado(vista) {
+  return vista.sesion?.status === "completed";
+}
+
+// Repeticiones que CUENTAN en una serie y de dónde salen. Sin anotar valen las que tocaban, y
+// eso es lo que marca una métrica como estimada.
+export function repsEfectivas(serie) {
+  return serie.reps !== null
+    ? { reps: serie.reps, fuente: "manual" }
+    : { reps: serie.targetReps, fuente: "target" };
+}
+
+// Volumen del día: `{ kg, estimado }`, o null si no hay nada que sumar. `estimado` decide si
+// la app enseña "≈".
+export function volumenDeDia(vista) {
+  let kg = 0;
+  let estimado = false;
+  for (const s of vista.exercises.flatMap((e) => e.sets)) {
+    if (s.setType === "warmup" || !s.completed || !(s.weight > 0)) continue;
+    const { reps, fuente } = repsEfectivas(s);
+    if (reps === null) continue;
+    kg += s.weight * reps;
+    if (fuente === "target") estimado = true;
+  }
+  return kg > 0 ? { kg, estimado } : null;
+}
+
+// 1RM estimado (Epley): peso × (1 + reps/30), con las reps de CADA serie y sin contar el
+// calentamiento. null si no hay pesos.
+export function estimacion1RM(ejercicio) {
+  let mejor = null;
+  for (const s of ejercicio.sets) {
+    if (s.setType === "warmup" || !(s.weight > 0)) continue;
+    const { reps } = repsEfectivas(s);
+    if (reps === null) continue;
+    const rm = s.weight * (1 + reps / 30);
+    if (mejor === null || rm > mejor) mejor = rm;
+  }
+  return mejor;
+}
+
+// Una sesión más larga que esto no es una sesión: es que se marcaron series por la mañana y
+// alguna más por la noche. Preferimos no enseñar nada a enseñar un número falso.
 export const DURACION_MAX_MIN = 240;
 
-// Duración de la sesión de un día en MINUTOS, o null si no se puede saber.
-// Devuelve null también cuando todo se marcó de golpe (span < 1 min): en ese caso
-// no sabemos cuánto duró el entreno, y suponerlo sería inventar.
-export function duracionDeDia(datos, semana, dia) {
-  const ini = parseInt(datos[claveTiempo(semana, dia, "inicio")], 10);
-  const fin = parseInt(datos[claveTiempo(semana, dia, "fin")], 10);
-  if (!Number.isFinite(ini) || !Number.isFinite(fin) || fin <= ini) return null;
-  // El umbral se comprueba en MILISEGUNDOS, no en el resultado ya redondeado: 30
-  // segundos redondean a 1 y se colarían como "1 min".
-  const ms = fin - ini;
-  if (ms < 60000 || ms > DURACION_MAX_MIN * 60000) return null;
+// Minutos entre la primera y la última serie marcadas, o null si no se puede saber. También
+// null cuando todo se marcó de golpe: suponer una duración sería inventarla.
+export function duracionDeDia(vista) {
+  const ms = Date.parse(vista.sesion?.lastSetAt) - Date.parse(vista.sesion?.startedAt);
+  // El umbral va en MILISEGUNDOS: 30 segundos redondean a 1 y se colarían como "1 min".
+  if (!(ms >= 60000 && ms <= DURACION_MAX_MIN * 60000)) return null;
   return Math.round(ms / 60000);
 }
 
-export function notaDeDia(datos, semana, dia) {
-  return datos[claveNota(semana, dia)] || "";
+// Momento (epoch ms) de la última serie marcada entrenando ese día, o null.
+export function ultimaSerieDeDia(estado, semana, dia) {
+  const ms = Date.parse(sesionDe(estado, semana, dia)?.lastSetAt);
+  return Number.isFinite(ms) ? ms : null;
+}
+
+// ---------------------------------------------------------------- derivados del historial
+
+// Mejor peso por semana y ejercicio, en UNA pasada: `{ [semana]: { [exerciseKey]: peso } }`.
+// Alimenta sparklines y récords. Cuenta cualquier serie con peso, marcada o no.
+export function indiceMaxPesos(estado) {
+  const indice = {};
+  for (const s of estado.sessions) {
+    if (s.deletedAt) continue;
+    for (const e of vivos(s.exercises)) {
+      for (const x of e.sets) {
+        if (x.deletedAt || x.weight === null) continue;
+        const deSemana = indice[s.weekKey] || (indice[s.weekKey] = {});
+        const actual = deSemana[e.exerciseKey];
+        if (actual === undefined || x.weight > actual) deSemana[e.exerciseKey] = x.weight;
+      }
+    }
+  }
+  return indice;
+}
+
+export function maxPesoDe(indice, semana, exerciseKey) {
+  return indice[semana]?.[exerciseKey] ?? null;
 }
 
 // ---------------------------------------------------------------- escrituras (puras)
 
-export function conPeso(datos, semana, ejId, serie, valor) {
-  const next = { ...datos };
-  const k = claveRegistro(semana, ejId, serie, "peso");
-  if (valor) next[k] = valor; else delete next[k];
-  return next;
+// Aplica `cambiar` a la sesión del día, creándola si hace falta. Si `cambiar` devuelve la
+// misma, el estado no cambia: borrar un campo vacío no crea una sesión.
+function editarSesion(estado, ctx, cambiar) {
+  const i = estado.sessions.findIndex(esDe(ctx.semana, ctx.dia));
+  const actual = i === -1 ? iniciarSesion(rutinaActiva(estado), ctx.semana, ctx.dia, ctx.ahora) : estado.sessions[i];
+  const nueva = cambiar(actual);
+  if (nueva === actual) return estado;
+  const sessions = i === -1 ? [...estado.sessions, nueva] : estado.sessions.map((s, j) => (j === i ? nueva : s));
+  return { ...estado, sessions };
 }
 
-// Copia `valor` a todas las series POSTERIORES a `desde` (el botón "= todas").
-export function conPesoPropagado(datos, semana, ejId, desde, totalSeries, valor) {
-  const next = { ...datos };
-  for (let s = desde + 1; s < totalSeries; s++) {
-    const k = claveRegistro(semana, ejId, s, "peso");
-    if (valor) next[k] = valor; else delete next[k];
-  }
-  return next;
+// Cambia las series de un ejercicio. `cambios(serie)` devuelve los campos nuevos o null.
+function cambiarSeries(sesion, exerciseKey, cambios, ahora) {
+  const exercises = mapearSiCambia(sesion.exercises, (e) => {
+    if (e.exerciseKey !== exerciseKey || e.deletedAt) return e;
+    const sets = mapearSiCambia(e.sets, (s) => {
+      const c = s.deletedAt ? null : cambios(s);
+      return c ? actualizar(s, c, ahora) : s;
+    });
+    return actualizar(e, { sets }, ahora);
+  });
+  return actualizar(sesion, { exercises }, ahora);
 }
 
-// Marca las series 0..serie y desmarca las de después: tocar el círculo 3 significa
-// "he hecho tres", no "he hecho la tercera".
-export function conSeriesMarcadasHasta(datos, semana, ejId, serie, totalSeries) {
-  const next = { ...datos };
-  for (let s = 0; s <= serie; s++) next[claveRegistro(semana, ejId, s, "check")] = true;
-  for (let s = serie + 1; s < totalSeries; s++) delete next[claveRegistro(semana, ejId, s, "check")];
-  return next;
+const editarSerie = (estado, ctx, exerciseKey, setIndex, cambios) =>
+  editarSesion(estado, ctx, (s) =>
+    cambiarSeries(s, exerciseKey, (x) => (x.setIndex === setIndex ? cambios : null), ctx.ahora));
+
+// El peso llega como se tecleó ("62,5") y se guarda como número.
+export const conPeso = (estado, ctx, exerciseKey, setIndex, valor) =>
+  editarSerie(estado, ctx, exerciseKey, setIndex, { weight: numeroONull(valor) });
+
+// Repeticiones reales. Vaciarlas vuelve a significar "hice las que tocaban".
+export const conReps = (estado, ctx, exerciseKey, setIndex, valor) =>
+  editarSerie(estado, ctx, exerciseKey, setIndex, { reps: repsONull(valor) });
+
+// El 0 SÍ se guarda.
+export const conRir = (estado, ctx, exerciseKey, setIndex, valor) =>
+  editarSerie(estado, ctx, exerciseKey, setIndex, { rir: rirONull(valor) });
+
+// Copia el peso a todas las series POSTERIORES a `desde` (el botón "= todas").
+export const conPesoPropagado = (estado, ctx, exerciseKey, desde, valor) =>
+  editarSesion(estado, ctx, (s) =>
+    cambiarSeries(s, exerciseKey, (x) => (x.setIndex > desde ? { weight: numeroONull(valor) } : null), ctx.ahora));
+
+// Marca o desmarca series y recalcula el estado de la sesión. `hecha(serie)` devuelve true,
+// false, o null para dejarla como está.
+function marcar(estado, ctx, exerciseKey, hecha, { dejaHora }) {
+  const { ahora, enVivo, fechaHoy } = ctx;
+  return editarSesion(estado, ctx, (previa) => {
+    const s = cambiarSeries(previa, exerciseKey, (x) => {
+      const completed = hecha(x);
+      if (completed === null || completed === x.completed) return null;
+      return { completed, completedAt: completed && enVivo ? ahora : null };
+    }, ahora);
+    if (s === previa) return previa;
+    const status = estadoDe(s, fechaHoy);
+    const hora = enVivo ? ahora : null;
+    return actualizar(s, {
+      status,
+      completedAt: status === "completed" ? s.completedAt ?? hora : null,
+      ...(dejaHora && enVivo ? { startedAt: s.startedAt ?? ahora, lastSetAt: ahora } : {}),
+    }, ahora);
+  });
 }
 
-export function sinSeriesDesde(datos, semana, ejId, serie, totalSeries) {
-  const next = { ...datos };
-  for (let s = serie; s < totalSeries; s++) delete next[claveRegistro(semana, ejId, s, "check")];
-  return next;
+// ¿Están hechas TODAS las series hasta `setIndex`? Decide si tocar un círculo marca o desmarca.
+export function completasHasta(ejercicio, setIndex) {
+  return ejercicio.sets.every((s) => s.setIndex > setIndex || s.completed);
 }
 
-export function conEjercicioCompleto(datos, semana, ejId, totalSeries) {
-  const next = { ...datos };
-  for (let s = 0; s < totalSeries; s++) next[claveRegistro(semana, ejId, s, "check")] = true;
-  return next;
+// Tocar el círculo 3 significa "he hecho tres", no "he hecho la tercera".
+export const conSeriesMarcadasHasta = (estado, ctx, exerciseKey, setIndex) =>
+  marcar(estado, ctx, exerciseKey, (s) => s.setIndex <= setIndex, { dejaHora: true });
+
+export const sinSeriesDesde = (estado, ctx, exerciseKey, setIndex) =>
+  marcar(estado, ctx, exerciseKey, (s) => (s.setIndex >= setIndex ? false : null), { dejaHora: false });
+
+export const conEjercicioCompleto = (estado, ctx, exerciseKey) =>
+  marcar(estado, ctx, exerciseKey, () => true, { dejaHora: true });
+
+export const sinEjercicio = (estado, ctx, exerciseKey) =>
+  marcar(estado, ctx, exerciseKey, () => false, { dejaHora: false });
+
+export const conNota = (estado, ctx, valor) =>
+  editarSesion(estado, ctx, (s) => actualizar(s, { notes: valor ?? "" }, ctx.ahora));
+
+// Quita TODO lo de una semana. Es un borrado lógico, para poder propagarlo al sincronizar.
+export function sinSemana(estado, semana, ahora) {
+  const sessions = mapearSiCambia(estado.sessions, (s) =>
+    s.weekKey === semana && !s.deletedAt ? actualizar(s, { deletedAt: ahora }, ahora) : s);
+  return sessions === estado.sessions ? estado : { ...estado, sessions };
 }
-
-export function sinEjercicio(datos, semana, ejId, totalSeries) {
-  const next = { ...datos };
-  for (let s = 0; s < totalSeries; s++) delete next[claveRegistro(semana, ejId, s, "check")];
-  return next;
-}
-
-// Anota las repeticiones de una serie. Vaciarlo BORRA la clave, que vuelve a
-// significar "hice las que marcaba la rutina".
-export function conReps(datos, semana, ejId, serie, valor) {
-  const next = { ...datos };
-  const k = claveRegistro(semana, ejId, serie, "reps");
-  const n = parseInt(valor, 10);
-  if (Number.isFinite(n) && n > 0) next[k] = String(n); else delete next[k];
-  return next;
-}
-
-// Anota el RIR de una serie. Vaciarlo borra la clave. El 0 SÍ se guarda.
-export function conRir(datos, semana, ejId, serie, valor) {
-  const next = { ...datos };
-  const k = claveRegistro(semana, ejId, serie, "rir");
-  const n = parseInt(valor, 10);
-  if (Number.isFinite(n) && n >= 0 && n <= 10) next[k] = String(n); else delete next[k];
-  return next;
-}
-
-// Deja constancia de cuándo se está entrenando. `inicio` se pone la primera vez y no
-// se toca más; `fin` se actualiza en cada serie que se marca. `ahora` se pasa desde
-// fuera (epoch ms) para que esta función siga siendo pura y usable en un updater.
-export function conMarcaDeTiempo(datos, semana, dia, ahora) {
-  const kIni = claveTiempo(semana, dia, "inicio");
-  const next = { ...datos, [claveTiempo(semana, dia, "fin")]: String(ahora) };
-  if (!next[kIni]) next[kIni] = String(ahora);
-  return next;
-}
-
-export function conNota(datos, semana, dia, valor) {
-  const next = { ...datos };
-  const k = claveNota(semana, dia);
-  if (valor) next[k] = valor; else delete next[k];
-  return next;
-}
-
-// Borra TODO lo de una semana (series, pesos y notas).
-export function sinSemana(datos, semana) {
-  const next = {};
-  const prefijo = semana + "_";
-  for (const k in datos) {
-    if (!k.startsWith(prefijo)) next[k] = datos[k];
-  }
-  return next;
-}
-
-// ------------------------------------------------------------------------ derivados
-// Se reexportan desde aquí para que la app tenga UN solo sitio del que importar
-// lecturas de entrenamiento, aunque el cálculo viva en su módulo puro.
-
-export const progresoDeDia = (datos, semana, dia, rutina) => _progresoDia(datos, semana, dia, rutina);
-export const diaCompletado = (datos, semana, dia, rutina) => _diaCompletado(datos, semana, dia, rutina);
-export const volumenDeDia = (datos, semana, dia, rutina) => _volumenDia(datos, semana, dia, rutina);
-export const estimacion1RM = (datos, semana, ejId, totalSeries, reps, desde = 0) =>
-  _calcular1RM(datos, semana, ejId, totalSeries, reps, desde);
-// Calentamiento: propiedad de la rutina, no de los registros. Se reexporta desde aquí
-// para que la app tenga un solo sitio del que preguntar por el entrenamiento.
-export const seriesCalentamiento = (ej) => _seriesCalentamiento(ej);
-export const esCalentamiento = (ej, serie) => _esCalentamiento(ej, serie);
-export const rachaSemanal = (datos, rutina, semanaActual) => _calcularStreak(datos, rutina, semanaActual);
-export const indiceMaxPesos = (datos) => _indexarMaxPesos(datos);
-// Lee ese índice. Va aquí y no suelto porque el índice lo produce esta misma capa.
-export const maxPesoDe = (indice, semana, ejId) => _maxPesoDe(indice, semana, ejId);
-export const progresionDeEjercicio = (datos, ejId) => _progresionEjercicio(datos, ejId);

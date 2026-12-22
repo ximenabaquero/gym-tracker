@@ -1,4 +1,3 @@
-import { DIAS } from "../../constants/rutina.js";
 import { useGym } from "../../context/GymContext.jsx";
 import { textoColor } from "../../utils/color.js";
 
@@ -6,9 +5,8 @@ export default function DiaSelector({ rutinaEdit, diaEdicion, onSelect }) {
   const { tema } = useGym();
   return (
     <div style={{ display: "flex", gap: 8, padding: "14px 24px", overflowX: "auto", borderBottom: "1px solid var(--border)" }}>
-      {DIAS.map((d) => {
+      {rutinaEdit.days.map(({ weekday: d, color: c }) => {
         const isActive = d === diaEdicion;
-        const c = rutinaEdit[d]?.color || "#888";
         return (
           <button
             key={d}

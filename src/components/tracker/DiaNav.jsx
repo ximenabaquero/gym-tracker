@@ -4,7 +4,7 @@ import { DIAS } from "../../constants/rutina.js";
 import { textoColor } from "../../utils/color.js";
 
 export default function DiaNav() {
-  const { rutina, diaActivo, setDiaActivo, hoy, progresoDia, diaCompletado, hoyBtnRef, tema, esSemanaActual } = useGym();
+  const { dias, diaActivo, setDiaActivo, hoy, progresoDia, diaCompletado, hoyBtnRef, tema, esSemanaActual } = useGym();
 
   // Auto-scroll al día de hoy al abrir.
   useEffect(() => {
@@ -18,7 +18,7 @@ export default function DiaNav() {
         const esHoy = esSemanaActual && dia === hoy;
         const prog = progresoDia(dia);
         const completado = diaCompletado(dia);
-        const color = rutina[dia]?.color || "#888";
+        const color = dias[dia].color;
         const colorTxt = textoColor(color, tema);
         return (
           <button

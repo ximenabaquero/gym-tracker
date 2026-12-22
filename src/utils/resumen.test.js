@@ -1,6 +1,9 @@
 import { describe, it, expect } from "vitest";
 import { generarTextoResumen } from "./resumen.js";
-import { claveRegistro } from "./registros.js";
+import * as almacen from "./almacen.js";
+import { conRutinaActiva, prepararParaGuardar } from "./rutinaEdicion.js";
+import { conDia, rutinaActiva } from "./esquemaV2.js";
+import { estadoConPesos, ctxDe } from "./estado.testutil.js";
 
 const W1 = "2026-07-06";
 const W2 = "2026-07-13";
@@ -23,73 +26,67 @@ const rutina = {
 };
 
 // Semana 1: 60 y 40. Semana 2: 65 (récord) y 40 (igual, no es récord).
-const registros = {
-  [claveRegistro(W1, "ej_hip", 0, "peso")]: "60",
-  [claveRegistro(W1, "ej_sq", 0, "peso")]: "40",
-  [claveRegistro(W2, "ej_hip", 0, "peso")]: "65",
-  [claveRegistro(W2, "ej_hip", 0)]: true,
-  [claveRegistro(W2, "ej_hip", 1, "peso")]: "65",
-  [claveRegistro(W2, "ej_hip", 1)]: true,
-  [claveRegistro(W2, "ej_sq", 0, "peso")]: "40",
-  [claveRegistro(W2, "ej_sq", 0)]: true,
+const ctx = ctxDe(W2, "MARTES");
+const conPesos = (w2) => estadoConPesos({ [W1]: { ej_hip: [60], ej_sq: [40] }, [W2]: w2 }, { rutina });
+const base = (sq = 40) => {
+  const e = almacen.conSeriesMarcadasHasta(conPesos({ ej_hip: [65, 65], ej_sq: [sq] }), ctx, "ej_hip", 1);
+  return almacen.conSeriesMarcadasHasta(e, ctx, "ej_sq", 0);
 };
+const texto = (e = base(), semana = W2) => generarTextoResumen(e, semana, "XIME", W2);
 
 describe("generarTextoResumen", () => {
   it("incluye cabecera, nombre y semana", () => {
-    const t = generarTextoResumen(registros, rutina, W2, "XIME");
+    const t = texto();
     expect(t).toContain("XIME Gym Tracker 💪");
     expect(t).toContain(`Semana del ${W2}`);
   });
 
   it("lista los días con su estado", () => {
-    const t = generarTextoResumen(registros, rutina, W2, "XIME");
+    const t = texto();
     expect(t).toContain("😴 LUNES – Descanso");
     expect(t).toMatch(/MARTES – Lower A 🍑 \(\d+%\)/);
   });
 
   it("anuncia los récords de la semana con la marca anterior", () => {
-    const t = generarTextoResumen(registros, rutina, W2, "XIME");
+    const t = texto();
     expect(t).toContain("🏆 Récord nuevo:");
     expect(t).toContain("Hip Thrust — 65 kg (antes 60)");
   });
 
   it("igualar la marca NO sale como récord", () => {
-    const t = generarTextoResumen(registros, rutina, W2, "XIME");
+    const t = texto();
     expect(t).not.toContain("Sentadilla");
   });
 
   it("la primera semana no anuncia récords (no había nada que batir)", () => {
-    const t = generarTextoResumen(registros, rutina, W1, "XIME");
+    const t = texto(base(), W1);
     expect(t).not.toContain("🏆");
   });
 
   it("usa plural cuando hay varios récords", () => {
-    const r = { ...registros, [claveRegistro(W2, "ej_sq", 0, "peso")]: "45" };
-    const t = generarTextoResumen(r, rutina, W2, "XIME");
+    const t = texto(base(45));
     expect(t).toContain("🏆 Récords nuevos:");
     expect(t).toContain("Sentadilla — 45 kg (antes 40)");
   });
 
   it("no nombra récords de ejercicios que ya no están en la rutina", () => {
-    const r = { ...registros, [claveRegistro(W1, "ej_borrado", 0, "peso")]: "10", [claveRegistro(W2, "ej_borrado", 0, "peso")]: "20" };
-    const t = generarTextoResumen(r, rutina, W2, "XIME");
-    expect(t).not.toContain("ej_borrado");
+    const e = base(45); // récord en los dos; después se quita la sentadilla de la rutina
+    const sinSq = conDia(rutinaActiva(e), "MARTES", (d) => ({ ...d, exercises: d.exercises.slice(0, 1) }));
+    const t = texto(conRutinaActiva(e, prepararParaGuardar(sinSq, ctx.ahora), ctx.fechaHoy, ctx.ahora));
+    expect(t).not.toContain("Sentadilla —");
     expect(t).toContain("Hip Thrust — 65 kg");
   });
 
   it("incluye el volumen movido, marcado como estimado si faltan reps reales", () => {
-    const t = generarTextoResumen(registros, rutina, W2, "XIME");
+    const t = texto();
     expect(t).toContain("≈");
     expect(t).toContain("kg movidos esta semana");
   });
 
   it("sin \"≈\" cuando TODAS las series llevan reps anotadas", () => {
-    const conReps = { ...registros };
-    for (const k of Object.keys(registros)) {
-      const m = /^(.+)_(\d+)_check$/.exec(k);
-      if (m) conReps[`${m[1]}_${m[2]}_reps`] = "8";
-    }
-    const t = generarTextoResumen(conReps, rutina, W2, "XIME");
+    let e = base();
+    for (const [clave, n] of [["ej_hip", 0], ["ej_hip", 1], ["ej_sq", 0]]) e = almacen.conReps(e, ctx, clave, n, "8");
+    const t = texto(e);
     expect(t).toContain("kg movidos esta semana");
     expect(t).not.toContain("≈");
   });

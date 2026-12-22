@@ -1,3 +1,5 @@
+// SOLO PARA LEER DATOS ANTIGUOS (`gym_data_v3`). El formato actual está en compactoV2.js.
+
 // Serialización compacta del documento de sesiones (`gym_data_v3` en localStorage).
 //
 // POR QUÉ: el modelo de sesiones ocupa ~5,5× lo que el historial plano, y la app guarda

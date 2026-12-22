@@ -3,13 +3,15 @@ import { useGym } from "../../context/GymContext.jsx";
 import { RUTINA_DEFAULT } from "../../constants/rutina.js";
 import { rutinaVacia, PLANTILLAS } from "../../constants/plantillas.js";
 import { parseArchivoRutina } from "../../utils/rutinaIO.js";
+import { rutinaDesdeMapa } from "../../utils/esquemaV2.js";
 import styles from "./Onboarding.module.css";
 
 export default function Onboarding() {
-  const { setNombre, setOnboarded, iniciarConRutina, mostrarToast } = useGym();
+  const { setNombre, setOnboarded, iniciarConRutina, mostrarToast, restaurarRespaldo } = useGym();
   const [nombreInput, setNombreInput] = useState("");
   const [verPlantillas, setVerPlantillas] = useState(false);
   const fileRef = useRef(null);
+  const respaldoRef = useRef(null);
 
   function finalizar(rutina, editar) {
     const n = nombreInput.trim();
@@ -32,6 +34,14 @@ export default function Onboarding() {
     }
   }
 
+  // Teléfono nuevo o datos del navegador borrados: aquí no hay nada que sobrescribir, así
+  // que no hace falta confirmar.
+  async function onRespaldo(e) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (file) await restaurarRespaldo(file);
+  }
+
   return (
     <div className={styles.wrap}>
       <div className={styles.card}>
@@ -51,7 +61,7 @@ export default function Onboarding() {
 
         <p className={styles.label} style={{ marginTop: 22 }}>¿Cómo quieres empezar?</p>
         <div className={styles.opts}>
-          <button className={styles.opt} onClick={() => finalizar(rutinaVacia(), true)}>
+          <button className={styles.opt} onClick={() => finalizar(rutinaDesdeMapa(rutinaVacia()), true)}>
             <span className={styles.icon}>✏️</span>
             <span className={styles.optText}><b>Empezar de cero</b><small>Arma tu propia rutina</small></span>
           </button>
@@ -62,7 +72,7 @@ export default function Onboarding() {
             <span className={styles.chevron}>{verPlantillas ? "▾" : "▸"}</span>
           </button>
           {verPlantillas && PLANTILLAS.map((p) => (
-            <button key={p.id} className={styles.subopt} onClick={() => finalizar(p.rutina, true)}>
+            <button key={p.id} className={styles.subopt} onClick={() => finalizar(rutinaDesdeMapa(p.rutina), true)}>
               <b>{p.nombre}</b><small>{p.descripcion}</small>
             </button>
           ))}
@@ -72,12 +82,18 @@ export default function Onboarding() {
             <span className={styles.optText}><b>Importar CSV/Excel</b><small>Desde tu archivo</small></span>
           </button>
 
-          <button className={styles.opt} onClick={() => finalizar(RUTINA_DEFAULT, false)}>
+          <button className={styles.opt} onClick={() => respaldoRef.current?.click()}>
+            <span className={styles.icon}>💾</span>
+            <span className={styles.optText}><b>Restaurar una copia</b><small>Recupera tu rutina y tu historial</small></span>
+          </button>
+
+          <button className={styles.opt} onClick={() => finalizar(rutinaDesdeMapa(RUTINA_DEFAULT), false)}>
             <span className={styles.icon}>👀</span>
             <span className={styles.optText}><b>Ver rutina de ejemplo</b><small>Explora con datos de muestra</small></span>
           </button>
 
           <input ref={fileRef} type="file" accept=".csv,.xlsx,.xls" onChange={onArchivo} style={{ display: "none" }} />
+          <input ref={respaldoRef} type="file" accept=".json,application/json" onChange={onRespaldo} style={{ display: "none" }} aria-label="Restaurar copia de seguridad" />
         </div>
       </div>
     </div>

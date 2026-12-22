@@ -4,9 +4,11 @@
 // nunca instantes UTC. No usar toISOString() (convierte a UTC y en zonas UTC+
 // corre la fecha al día anterior) ni new Date("YYYY-MM-DD") (parsea como UTC).
 
-export function getHoy() {
+import { DIAS } from "../constants/rutina.js";
+
+export function getHoy(ahora = new Date()) {
   const d = ["DOMINGO", "LUNES", "MARTES", "MIÉRCOLES", "JUEVES", "VIERNES", "SÁBADO"];
-  return d[new Date().getDay()];
+  return d[ahora.getDay()];
 }
 
 // Serializa una fecha como YYYY-MM-DD usando el calendario local.
@@ -43,4 +45,18 @@ export function getWeeksBefore(baseWeekKey, n) {
     weeks.push(addDiasKey(baseWeekKey, -i * 7));
   }
   return weeks;
+}
+
+// Lunes de la semana de una fecha YYYY-MM-DD: el `weekKey` de una sesión.
+export function semanaDeFecha(fecha) {
+  return getCurrentWeekKey(parseWeekKey(fecha));
+}
+
+// Fecha YYYY-MM-DD de un día ("MARTES") dentro de una semana.
+export function fechaDeDia(semana, dia) {
+  return addDiasKey(semana, Math.max(0, DIAS.indexOf(dia)));
+}
+
+export function esFecha(valor) {
+  return typeof valor === "string" && /^\d{4}-\d{2}-\d{2}$/.test(valor);
 }

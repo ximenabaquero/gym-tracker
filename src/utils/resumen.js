@@ -4,32 +4,30 @@ import { DIAS } from "../constants/rutina.js";
 import * as almacen from "./almacen.js";
 import { fmtVolumen, sumarVolumenes } from "./formato.js";
 import { recordsDeLaSemana } from "./records.js";
+import { rutinaActiva } from "./esquemaV2.js";
 
-// Nombre de cada ejercicio por id, para poder nombrar los récords.
-function nombresPorId(rutina) {
-  const m = {};
-  DIAS.forEach((d) => (rutina[d]?.ejercicios || []).forEach((e) => { m[e.id] = e.nombre; }));
-  return m;
+// Nombre de cada ejercicio de la rutina, para poder nombrar los récords.
+function nombresPorClave(rutina) {
+  return Object.fromEntries((rutina?.days ?? []).flatMap((d) => d.exercises.map((e) => [e.exerciseKey, e.name])));
 }
 
-export function generarTextoResumen(registros, rutina, semana, nombre = "XIME") {
+// `semanaActual` es la de hoy (la racha se cuenta hasta ella); `semana`, la que se comparte.
+export function generarTextoResumen(estado, semana, nombre = "XIME", semanaActual) {
   const emojisEstado = { completado: "✅", parcial: "⏳", descanso: "😴" };
+  const dias = almacen.vistaDeSemana(estado, semana);
   const lineas = DIAS.map((dia) => {
-    const prog = almacen.progresoDeDia(registros, semana, dia, rutina);
-    const label = rutina[dia]?.label || "";
-    const nombre = dia.charAt(0) + dia.slice(1).toLowerCase();
-    if (!prog) return `${emojisEstado.descanso} ${nombre.toUpperCase()} – Descanso`;
-    const pct = prog.pct;
-    const icono = pct === 100 ? emojisEstado.completado : emojisEstado.parcial;
-    return `${icono} ${nombre.toUpperCase()} – ${label} (${pct}%)`;
+    const prog = almacen.progresoDeDia(dias[dia]);
+    if (!prog) return `${emojisEstado.descanso} ${dia} – Descanso`;
+    const icono = prog.pct === 100 ? emojisEstado.completado : emojisEstado.parcial;
+    return `${icono} ${dia} – ${dias[dia].label} (${prog.pct}%)`;
   });
 
-  const volSemana = sumarVolumenes(DIAS.map((dia) => almacen.volumenDeDia(registros, semana, dia, rutina)));
-  const streak = almacen.rachaSemanal(registros, rutina);
+  const volSemana = sumarVolumenes(DIAS.map((dia) => almacen.volumenDeDia(dias[dia])));
+  const streak = almacen.rachaSemanal(estado, semanaActual);
 
   // Récords batidos esta semana: lo mejor que se puede contar de un entrenamiento.
-  const nombres = nombresPorId(rutina);
-  const records = recordsDeLaSemana(almacen.indiceMaxPesos(registros), semana)
+  const nombres = nombresPorClave(rutinaActiva(estado));
+  const records = recordsDeLaSemana(almacen.indiceMaxPesos(estado), semana)
     .filter((r) => nombres[r.ejId]) // sin nombre no se puede contar
     .sort((a, b) => b.peso - a.peso);
 
@@ -45,8 +43,8 @@ export function generarTextoResumen(registros, rutina, semana, nombre = "XIME") 
   return texto;
 }
 
-export async function compartirResumen(registros, rutina, semana, mostrarToast, nombre = "XIME") {
-  const texto = generarTextoResumen(registros, rutina, semana, nombre);
+export async function compartirResumen(estado, semana, mostrarToast, nombre = "XIME", semanaActual) {
+  const texto = generarTextoResumen(estado, semana, nombre, semanaActual);
   if (navigator.share) {
     try { await navigator.share({ title: `${nombre} Gym Tracker`, text: texto }); } catch {}
   } else {

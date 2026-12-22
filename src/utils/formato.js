@@ -38,3 +38,8 @@ export function sumarVolumenes(vols) {
   }
   return kg > 0 ? { kg, estimado } : null;
 }
+
+// La meta semanal en palabras: "al menos 3 días por semana".
+export function fmtMeta(dias) {
+  return dias >= 7 ? "los 7 días de la semana" : `al menos ${dias} ${dias === 1 ? "día" : "días"} por semana`;
+}

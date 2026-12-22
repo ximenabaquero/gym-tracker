@@ -1,10 +1,10 @@
 import { useGym } from "../../context/GymContext.jsx";
 import { DIAS } from "../../constants/rutina.js";
-import { fmtVolumen, sumarVolumenes } from "../../utils/formato.js";
+import { fmtVolumen, fmtMeta, sumarVolumenes } from "../../utils/formato.js";
 
 export default function ResumenSemanal() {
   const {
-    finRef, streak, compartir, rutina, hoy, setDiaActivo,
+    finRef, streak, compartir, dias, ajustes, hoy, setDiaActivo,
     progresoDia, diaCompletado, confirmarLimpiar, setConfirmarLimpiar, limpiarSemana,
     volumenDia,
   } = useGym();
@@ -20,7 +20,7 @@ export default function ResumenSemanal() {
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
           {streak > 0 && (
             <span
-              title="La racha se mantiene completando 3 o más días por semana"
+              title={`La racha se mantiene completando ${fmtMeta(ajustes.weeklyGoalDays)}`}
               style={{ fontSize: 13, color: "var(--text-2)", fontFamily: "'Space Mono', monospace" }}
             >
               🔥 {streak} {streak === 1 ? "semana" : "semanas"}
@@ -38,7 +38,7 @@ export default function ResumenSemanal() {
         {DIAS.map((dia) => {
           const prog = progresoDia(dia);
           const comp = diaCompletado(dia);
-          const color = rutina[dia]?.color || "#888";
+          const color = dias[dia].color;
           const esHoyDia = dia === hoy;
           return (
             <button key={dia} onClick={() => setDiaActivo(dia)} style={{ textAlign: "center", background: "none", border: "none", cursor: "pointer", padding: 0 }}>
@@ -73,7 +73,7 @@ export default function ResumenSemanal() {
             </p>
           )}
           <p style={{ fontSize: 11, color: "var(--text-faint)", marginTop: 6, lineHeight: 1.5 }}>
-            🔥 la racha se mantiene completando 3+ días por semana
+            🔥 la racha se mantiene completando {fmtMeta(ajustes.weeklyGoalDays)}
           </p>
         </div>
       )}

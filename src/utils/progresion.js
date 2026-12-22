@@ -1,37 +1,32 @@
 // Progresión completa de UN ejercicio a lo largo de todo el historial.
 //
-// A diferencia del índice general (`indexarMaxPesos`, que recorre todo para todos los
-// ejercicios), esto hace una pasada filtrando por un `ejId` concreto: se usa al abrir
+// A diferencia del índice general (`indiceMaxPesos`, que recorre todo para todos los
+// ejercicios), esto hace una pasada filtrando por un `exerciseKey` concreto: se usa al abrir
 // el detalle de un ejercicio, bajo demanda, no en cada render de una lista.
 //
-// Va por id inmutable, así que la progresión sobrevive a renombrar o mover de día.
+// Va por clave estable, así que la progresión sobrevive a renombrar o mover de día.
 
-// `${semana}_${ejId}_${serie}_${tipo}` — el ejId lleva "_" dentro, de ahí la regex.
-const RE_CLAVE = /^(\d{4}-\d{2}-\d{2})_(.+)_(\d+)_(peso|check)$/;
+import { vivos } from "./esquemaV2.js";
 
 // Devuelve las semanas CON datos, de más antigua a más reciente:
 //   { semanas: [{ semana, maxPeso, seriesHechas }], record, primera, ultima, totalSeries }
 // `maxPeso` es null si esa semana solo tiene series marcadas sin peso anotado.
-export function progresionEjercicio(registros, ejId) {
-  if (!ejId) return vacia();
-  const marca = `_${ejId}_`; // pre-filtro barato antes de la regex
+export function progresionEjercicio(estado, exerciseKey) {
+  if (!exerciseKey) return vacia();
   const porSemana = new Map();
 
-  for (const key in registros) {
-    if (!key.includes(marca)) continue;
-    const m = RE_CLAVE.exec(key);
-    if (!m || m[2] !== ejId) continue;
-    const [, semana, , , tipo] = m;
-    let s = porSemana.get(semana);
-    if (!s) {
-      s = { semana, maxPeso: null, seriesHechas: 0 };
-      porSemana.set(semana, s);
-    }
-    if (tipo === "peso") {
-      const n = parseFloat(registros[key]);
-      if (!isNaN(n) && (s.maxPeso === null || n > s.maxPeso)) s.maxPeso = n;
-    } else if (registros[key]) {
-      s.seriesHechas++;
+  for (const sesion of vivos(estado.sessions)) {
+    for (const ej of vivos(sesion.exercises)) {
+      if (ej.exerciseKey !== exerciseKey) continue;
+      let s = porSemana.get(sesion.weekKey);
+      if (!s) {
+        s = { semana: sesion.weekKey, maxPeso: null, seriesHechas: 0 };
+        porSemana.set(sesion.weekKey, s);
+      }
+      for (const { weight, completed } of vivos(ej.sets)) {
+        if (weight !== null && (s.maxPeso === null || weight > s.maxPeso)) s.maxPeso = weight;
+        if (completed) s.seriesHechas++;
+      }
     }
   }
 

@@ -1,17 +1,27 @@
-import { useState, useRef } from "react";
-import { useGym } from "../../context/GymContext.jsx";
+import { useState, useRef, lazy, Suspense } from "react";
+import { useGym, useNube } from "../../context/GymContext.jsx";
 import { RUTINA_DEFAULT } from "../../constants/rutina.js";
 import { rutinaVacia, PLANTILLAS } from "../../constants/plantillas.js";
 import { parseArchivoRutina } from "../../utils/rutinaIO.js";
 import { rutinaDesdeMapa } from "../../utils/esquemaV2.js";
 import styles from "./Onboarding.module.css";
 
+const IniciarSesion = lazy(() => import("../nube/IniciarSesion.jsx")); // trae supabase-js
+
 export default function Onboarding() {
   const { setNombre, setOnboarded, iniciarConRutina, mostrarToast, restaurarRespaldo } = useGym();
   const [nombreInput, setNombreInput] = useState("");
   const [verPlantillas, setVerPlantillas] = useState(false);
+  const [verCuenta, setVerCuenta] = useState(false);
+  const nube = useNube();
   const fileRef = useRef(null);
   const respaldoRef = useRef(null);
+
+  function abrirCuenta() {
+    if (nombreInput.trim()) setNombre(nombreInput.trim());
+    nube.conectar();
+    setVerCuenta((v) => !v);
+  }
 
   function finalizar(rutina, editar) {
     const n = nombreInput.trim();
@@ -42,6 +52,20 @@ export default function Onboarding() {
     if (file) await restaurarRespaldo(file);
   }
 
+  // Ya entró en su cuenta y su historial está bajando. Elegir una plantilla ahora le
+  // cambiaría la rutina en todos sus teléfonos.
+  if (nube.usuario && nube.ultima === null && !nube.motivo) {
+    return (
+      <div className={styles.wrap}>
+        <div className={styles.card} role="status">
+          <p className={styles.eyebrow}>gym tracker</p>
+          <h1 className={styles.title}>Un momento ☁️</h1>
+          <p className={styles.sub}>Buscando tus entrenamientos…</p>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className={styles.wrap}>
       <div className={styles.card}>
@@ -60,7 +84,27 @@ export default function Onboarding() {
         />
 
         <p className={styles.label} style={{ marginTop: 22 }}>¿Cómo quieres empezar?</p>
+        {nube.usuario && (
+          <p className={styles.sub} role="status">
+            {nube.motivo ? "No se pudieron traer tus entrenamientos. Revisa la conexión y "
+              : "Tu cuenta aún no tiene entrenamientos. Elige cómo empezar."}
+            {nube.motivo && <button className={styles.enlace} onClick={nube.sincronizar}>vuelve a intentarlo</button>}
+          </p>
+        )}
         <div className={styles.opts}>
+          {nube.configurada && !nube.usuario && (
+            <button className={styles.opt} onClick={abrirCuenta} aria-expanded={verCuenta}>
+              <span className={styles.icon}>☁️</span>
+              <span className={styles.optText}><b>Ya tengo cuenta</b><small>Trae tu rutina y tu historial</small></span>
+              <span className={styles.chevron}>{verCuenta ? "▾" : "▸"}</span>
+            </button>
+          )}
+          {verCuenta && !nube.usuario && (
+            <Suspense fallback={<p className={styles.sub}>Cargando…</p>}>
+              <IniciarSesion mostrarToast={mostrarToast} />
+            </Suspense>
+          )}
+
           <button className={styles.opt} onClick={() => finalizar(rutinaDesdeMapa(rutinaVacia()), true)}>
             <span className={styles.icon}>✏️</span>
             <span className={styles.optText}><b>Empezar de cero</b><small>Arma tu propia rutina</small></span>

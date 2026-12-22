@@ -1,0 +1,59 @@
+.tarjeta, .aviso {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  padding: 20px;
+  box-shadow: var(--shadow-sm);
+}
+.aviso { border-color: var(--neg); padding: 16px; margin-bottom: 16px; }
+.titulo { font-size: 15px; font-weight: 700; color: var(--text-1); margin-bottom: 6px; }
+.texto { font-size: 13.5px; color: var(--text-2); line-height: 1.5; margin-bottom: 14px; }
+.linea { font-size: 13px; color: var(--text-3); margin-bottom: 16px; }
+.etiqueta {
+  display: block;
+  font-family: 'Space Mono', monospace;
+  font-size: 11px;
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+  color: var(--text-3);
+  margin-bottom: 8px;
+}
+.campo {
+  width: 100%;
+  min-height: 48px;
+  background: var(--surface-hi);
+  border: 1px solid var(--border-hi);
+  border-radius: 12px;
+  color: var(--text-1);
+  padding: 13px 14px;
+  font-size: 16px;
+  font-family: 'DM Sans', sans-serif;
+  outline: none;
+  margin-bottom: 12px;
+}
+.campo:focus { border-color: var(--text-3); }
+.codigo { font-family: 'Space Mono', monospace; font-size: 20px; letter-spacing: 6px; text-align: center; }
+.primario {
+  width: 100%;
+  min-height: 48px;
+  background: var(--text-1);
+  color: var(--bg);
+  border: none;
+  border-radius: 12px;
+  padding: 12px 14px;
+  font-size: 15px;
+  font-weight: 700;
+  font-family: 'DM Sans', sans-serif;
+  cursor: pointer;
+}
+.primario:disabled { opacity: 0.6; }
+.enlace {
+  width: 100%;
+  min-height: 44px;
+  background: none;
+  border: none;
+  color: var(--text-3);
+  font-size: 13px;
+  margin-top: 8px;
+  cursor: pointer;
+}

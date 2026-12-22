@@ -12,16 +12,19 @@ import { compartirResumen } from "../utils/resumen.js";
 import { primeAudio, chime } from "../utils/sonido.js";
 import { generarRespaldo, validarRespaldo, normalizarRespaldo } from "../utils/respaldo.js";
 import { guardarPreImport } from "../utils/persistenciaV2.js";
+import { conCopiaEncima } from "../services/sync/cambios.js";
 import { useEstado } from "../hooks/useEstado.js";
+import { useSincronizacion } from "../hooks/useSincronizacion.js";
 import { useLocalStorage } from "../hooks/useLocalStorage.js";
 import { useTimer } from "../hooks/useTimer.js";
 import { useJornada } from "../hooks/useJornada.js";
 import { useToast } from "../hooks/useToast.js";
 
-// Dos contextos, un solo provider:
+// Tres contextos, un solo provider:
 //
 //   GymContext      — rutina, sesiones, semana, acciones… Cambia cuando cambian los datos.
 //   DescansoContext — el objeto `timer`, que TICKEA 4 veces por segundo mientras corre.
+//   NubeContext     — la cuenta y la sincronización, que cambia con cada subida.
 //
 // Están separados a propósito: si el timer viviera en GymContext, cada tick cambiaría
 // el valor del contexto y re-renderizaría el árbol entero (todas las tarjetas de
@@ -30,6 +33,7 @@ import { useToast } from "../hooks/useToast.js";
 // GymContext); solo el panel del timer se suscribe a la cuenta atrás.
 const GymContext = createContext(null);
 const DescansoContext = createContext(null);
+const NubeContext = createContext(null);
 
 export function useGym() {
   const ctx = useContext(GymContext);
@@ -45,9 +49,19 @@ export function useDescanso() {
   return ctx;
 }
 
+// Cuenta y sincronización de los entrenamientos (hooks/useSincronizacion.js).
+export function useNube() {
+  const ctx = useContext(NubeContext);
+  if (!ctx) throw new Error("useNube debe usarse dentro de <GymProvider>");
+  return ctx;
+}
+
 export function GymProvider({ children }) {
   // `estado` es TODO el entrenamiento (esquemaV2.js): la rutina, las sesiones y los ajustes.
-  const { estado, setEstado, fallo: falloGuardado, existia, jornadaInicial } = useEstado();
+  const {
+    estado, setEstado, fallo: falloGuardado, existia, jornadaInicial,
+    aplicarRemoto, getEstado, estaGuardado, estadoGuardado,
+  } = useEstado();
   const rutina = rutinaActiva(estado);
   const ajustes = estado.userSettings;
   const [tema, setTema] = useLocalStorage("gym_theme", "dark", { raw: true });
@@ -102,6 +116,16 @@ export function GymProvider({ children }) {
   // Pestaña a la que se quería ir con cambios de rutina sin guardar, o null.
   const [salidaPendiente, setSalidaPendiente] = useState(null);
   const [confirmarLimpiar, setConfirmarLimpiar] = useState(false);
+
+  const nube = useSincronizacion({
+    estado, estadoGuardado, getEstado, aplicarRemoto, estaGuardado,
+    // Con el editor abierto no se mezcla nada: guardar el borrador pisaría la rutina que llegara.
+    pausada: vista === "editor",
+    // Teléfono nuevo que entra en su cuenta: con el historial ya aquí, sobra la bienvenida.
+    // Aunque algo no se haya podido subir: lo que importa aquí es lo que ha llegado.
+    alSincronizar: () => { if (getEstado().sessions.length) setOnboarded(true); },
+  });
+  const { conCuenta } = nube;
 
   // Aviso al terminar el descanso: sonido + vibración, solo si el usuario lo tiene activado (🔔).
   // No hace falta memoizarlo: useTimer lo guarda en una ref.
@@ -256,7 +280,9 @@ export function GymProvider({ children }) {
       validarRespaldo(obj);
       const datos = normalizarRespaldo(obj); // las copias antiguas se migran al vuelo
       guardarPreImport(); // lo que había, por si se restauró el archivo equivocado
-      setEstado(cerrarSesionesPasadas(datos.estado, fechaHoy, new Date().toISOString()));
+      const copia = cerrarSesionesPasadas(datos.estado, fechaHoy, new Date().toISOString());
+      const sincronizado = conCuenta();
+      setEstado((prev) => (sincronizado ? conCopiaEncima(prev, copia) : copia));
       if (datos.prefs) {
         if (datos.prefs.tema) setTema(datos.prefs.tema);
         if (typeof datos.prefs.timerAuto === "boolean") setTimerAuto(datos.prefs.timerAuto);
@@ -271,7 +297,7 @@ export function GymProvider({ children }) {
     } catch (err) {
       mostrarToast(err?.message || "No se pudo leer el respaldo");
     }
-  }, [fechaHoy, setEstado, setTema, setTimerAuto, setSonido, setNombre, setRirActivo, setOnboarded, mostrarToast]);
+  }, [fechaHoy, conCuenta, setEstado, setTema, setTimerAuto, setSonido, setNombre, setRirActivo, setOnboarded, mostrarToast]);
 
   // --- Onboarding: aplicar una rutina de inicio (plantilla / vacía / ejemplo / import) ---
   const iniciarConRutina = useCallback((nueva, { editar = false } = {}) => {
@@ -387,7 +413,9 @@ export function GymProvider({ children }) {
 
   return (
     <GymContext.Provider value={valor}>
-      <DescansoContext.Provider value={valorDescanso}>{children}</DescansoContext.Provider>
+      <NubeContext.Provider value={nube}>
+        <DescansoContext.Provider value={valorDescanso}>{children}</DescansoContext.Provider>
+      </NubeContext.Provider>
     </GymContext.Provider>
   );
 }

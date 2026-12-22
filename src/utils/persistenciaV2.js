@@ -15,6 +15,7 @@ import { comprimirEstado, expandirEstado } from "./compactoV2.js";
 export const CLAVE_ESTADO = "gym_tracker_state";
 export const PREFIJO_BACKUP_V1 = "gym_tracker_backup_v1_";
 export const CLAVE_PRE_IMPORT = "gym_backup_pre_import";
+export const CLAVE_PRE_SYNC = "gym_backup_pre_sync";
 const CLAVE_CORRUPTO = CLAVE_ESTADO + "_corrupto";
 const CLAVE_ERROR = "gym_migracion_error";
 
@@ -122,14 +123,21 @@ export function guardarEstado(estado, storage = localStorage, ahora = new Date()
   }
 }
 
-// Copia de lo que hay ahora, antes de que restaurar un archivo lo sustituya.
-export function guardarPreImport(storage = localStorage, ahora = new Date()) {
+function copiarEstado(clave, storage, ahora) {
   try {
     const estado = storage.getItem(CLAVE_ESTADO);
     if (estado === null) return false;
-    storage.setItem(CLAVE_PRE_IMPORT, JSON.stringify({ fecha: ahora.toISOString(), estado }));
+    storage.setItem(clave, JSON.stringify({ fecha: ahora.toISOString(), estado }));
     return true;
   } catch {
     return false;
   }
 }
+
+// Copia de lo que hay ahora, antes de que restaurar un archivo lo sustituya.
+export const guardarPreImport = (storage = localStorage, ahora = new Date()) =>
+  copiarEstado(CLAVE_PRE_IMPORT, storage, ahora);
+
+// Y antes de juntarlo por primera vez con lo de una cuenta.
+export const guardarPreSync = (storage = localStorage, ahora = new Date()) =>
+  copiarEstado(CLAVE_PRE_SYNC, storage, ahora);

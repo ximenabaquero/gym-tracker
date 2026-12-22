@@ -8,8 +8,9 @@ import { crearEjercicioRutina, estadoInicial, rutinaActiva, rutinaDesdeMapa } fr
 import * as almacen from "../utils/almacen.js";
 import { ctxDe } from "../utils/estado.testutil.js";
 
-let gym;
-vi.mock("../context/GymContext.jsx", () => ({ useGym: () => gym }));
+let gym, nube;
+vi.mock("../context/GymContext.jsx", () => ({ useGym: () => gym, useNube: () => nube }));
+vi.mock("../lib/cuenta.js", () => ({}));
 
 const { default: RutinaEditor } = await import("./editor/RutinaEditor.jsx");
 const { default: Onboarding } = await import("./onboarding/Onboarding.jsx");
@@ -17,8 +18,10 @@ const { default: AvisoGuardado } = await import("./layout/AvisoGuardado.jsx");
 const { default: GuiaHoy } = await import("./catalogo/GuiaHoy.jsx");
 const { default: TrackerView } = await import("./tracker/TrackerView.jsx");
 const { default: HistorialView } = await import("./historial/HistorialView.jsx");
+const { default: EstadoNube } = await import("./nube/EstadoNube.jsx");
 
 beforeEach(() => {
+  nube = { configurada: true, usuario: null, enCurso: false, motivo: null, ultima: null, activa: false };
   const rutina = rutinaDesdeMapa(rutinaVacia());
   gym = { rutina, rutinaEdit: rutina, ajustes: { weeklyGoalDays: 4, defaultWeightStep: 2.5 }, tema: "dark", nombre: "XIME", rirActivo: false, salidaPendiente: null, falloGuardado: false };
 });
@@ -98,6 +101,49 @@ describe("Hoy e Historial sobre sesiones", () => {
 describe("onboarding", () => {
   it("permite restaurar una copia (teléfono nuevo)", () => {
     expect(renderToStaticMarkup(<Onboarding />)).toContain("Restaurar una copia");
+  });
+
+  it("permite entrar en la cuenta, solo si la nube está configurada", () => {
+    expect(renderToStaticMarkup(<Onboarding />)).toContain("Ya tengo cuenta");
+    nube.configurada = false;
+    expect(renderToStaticMarkup(<Onboarding />)).not.toContain("Ya tengo cuenta");
+  });
+
+  it("mientras baja el historial no deja elegir plantilla", () => {
+    nube.usuario = { id: "u", email: "a@b.c" };
+    const html = renderToStaticMarkup(<Onboarding />);
+    expect(html).toContain("Buscando tus entrenamientos");
+    expect(html).not.toContain("Usar una plantilla");
+    nube.ultima = 1; // terminó, y la cuenta está vacía
+    expect(renderToStaticMarkup(<Onboarding />)).toContain("Elige cómo empezar");
+    Object.assign(nube, { ultima: null, motivo: "network" });
+    expect(renderToStaticMarkup(<Onboarding />)).toContain("vuelve a intentarlo");
+  });
+});
+
+describe("nube", () => {
+  const html = (cambios) => {
+    gym.estado = { sessions: [{}] };
+    Object.assign(nube, { usuario: { id: "u" }, ultima: Date.parse("2026-07-14T18:00:00Z"), motivo: null }, cambios);
+    return renderToStaticMarkup(<EstadoNube />);
+  };
+
+  it("dice si los entrenamientos están guardados, y por qué no", () => {
+    expect(html()).toContain("Entrenamientos guardados en la nube");
+    expect(html({ ultima: null })).toContain("Guardando tus entrenamientos");
+    expect(html({ motivo: "offline" })).toMatch(/Sin conexión.*En este teléfono están guardados.*Reintentar/);
+    expect(html({ motivo: "setup" })).toContain("supabase/migrations");
+    expect(html({ motivo: "busy" })).toContain("Entrenamientos guardados en la nube");
+  });
+
+  it("con los entrenamientos de otra cuenta, pregunta antes de guardarlos en esta", () => {
+    expect(html({ motivo: "other-account" })).toContain("Son míos, guardarlos en esta cuenta");
+  });
+
+  it("la copia de seguridad explica qué pasa al restaurar y dónde está el historial", () => {
+    expect(renderToStaticMarkup(<RutinaEditor />)).toContain("solo en este dispositivo");
+    nube.activa = true;
+    expect(renderToStaticMarkup(<RutinaEditor />)).toContain("también en tu cuenta");
   });
 });
 

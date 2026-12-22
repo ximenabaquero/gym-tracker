@@ -1,7 +1,8 @@
 # XIME Gym Tracker
 
-PWA en React + Vite para trackear entrenamientos semana a semana. Todo el estado vive en el
-navegador (`localStorage`); no hay backend (salvo las fotos de progreso, opcionales, en Supabase).
+PWA en React + Vite para trackear entrenamientos semana a semana. Todo funciona en el navegador
+(`localStorage`), sin conexión. Con una cuenta, opcional, los entrenamientos se sincronizan entre
+dispositivos y se guardan fotos de progreso, en Supabase.
 UI en español, mobile-first, tema claro/oscuro. Ver [`CLAUDE.md`](CLAUDE.md) para la arquitectura.
 
 ## Comandos
@@ -17,8 +18,8 @@ UI en español, mobile-first, tema claro/oscuro. Ver [`CLAUDE.md`](CLAUDE.md) pa
 ## Modelo de datos (`schemaVersion: 2`)
 
 Todo el entrenamiento vive en un solo documento de `localStorage`, `gym_tracker_state`. El contrato
-está en [`src/utils/esquemaV2.js`](src/utils/esquemaV2.js) y está pensado para sincronizarse más
-adelante: UUID creados en el cliente, `updatedAt` en cada fila y borrado lógico con `deletedAt`.
+está en [`src/utils/esquemaV2.js`](src/utils/esquemaV2.js) y está pensado para sincronizarse: UUID
+creados en el cliente, `updatedAt` en cada fila y borrado lógico con `deletedAt`.
 
 ```
 Estado          { schemaVersion, userSettings, routines[], sessions[] }
@@ -60,8 +61,9 @@ memoria y en las copias descargadas va el contrato completo.
 Otras claves:
 
 - Preferencias: `gym_theme`, `gym_timer_auto`, `gym_sonido`, `gym_onboarded`, `gym_nombre`, `gym_rir`.
+- Sincronización: `gym_sync_cuenta`, `gym_sync_cursor_<cuenta>`, `gym_sync_outbox`.
 - Respaldos y diagnóstico: `gym_tracker_backup_v1_<timestamp>`, `gym_backup_pre_import`,
-  `gym_tracker_state_corrupto`, `gym_migracion_error`, `gym_error_ultimo`; y de versiones
+  `gym_backup_pre_sync`, `gym_tracker_state_corrupto`, `gym_migracion_error`, `gym_error_ultimo`; y de versiones
   anteriores, `gym_backup_v1` y `gym_backup_v2`.
 
 ### Migración desde los formatos anteriores
@@ -81,6 +83,27 @@ Si algo falla o no cabe, las claves antiguas se quedan como estaban, la app avis
 siguiente guardado. `registros.js`, `sesiones.js`, `compacto.js` y `migraciones.js` se conservan solo
 para poder leer esos datos.
 
+## Sincronización (opcional)
+
+Se entra con un código enviado al correo, en **Progreso** o en **Ya tengo cuenta** (bienvenida). Desde
+ahí la app sube lo que cambia y baja lo de los demás dispositivos, sin botones. Sin conexión se sigue
+entrenando igual: los cambios esperan en una cola y se suben al volver.
+
+Para activarla en un proyecto de Supabase:
+
+1. **Tablas y reglas:** ejecutar en el editor SQL los tres archivos de
+   [`supabase/migrations`](supabase/migrations), en orden. Se pueden ejecutar más de una vez.
+2. **Correo:** en Auth, las plantillas "Magic Link" y "Confirm signup" tienen que incluir
+   `{{ .Token }}`, y la dirección de la app debe estar en las Redirect URLs.
+3. **Variables:** `VITE_SUPABASE_URL` y `VITE_SUPABASE_ANON_KEY` (la clave pública) en Vercel o en
+   `.env.local`. Vite las lee al construir: hay que volver a desplegar.
+
+Todas las tablas empiezan por `gym_`, así que el proyecto puede compartirse con otra app. Cada fila
+solo la ve su dueña (RLS). Si dos dispositivos cambian lo mismo, gana la edición más reciente.
+`gym_week_summaries` es un resumen por semana para que lo lea otra app; se calcula en el teléfono.
+
+El código está en [`src/services/sync/`](src/services/sync).
+
 ## Respaldo / restauración
 
 En la app: pestaña **Rutina → Copia de seguridad** (descargar y restaurar), **Restaurar una copia**
@@ -88,7 +111,8 @@ en la bienvenida (teléfono nuevo) y el aviso que sale cuando no se pudo guardar
 
 `exportarRespaldo()` descarga un JSON `{ app, schemaVersion, exportedAt, userSettings, routines,
 sessions, prefs }`. `restaurarRespaldo(file)` valida (`validarRespaldo`), convierte
-(`normalizarRespaldo`), guarda lo que había en `gym_backup_pre_import` y lo sustituye. Las copias de
+(`normalizarRespaldo`), guarda lo que había en `gym_backup_pre_import` y lo sustituye; con una cuenta,
+pone la copia encima y conserva los entrenamientos que no trae (`conCopiaEncima`). Las copias de
 versiones anteriores (`{ rutina, registros }`) siguen sirviendo: pasan por `migrateV1ToV2`. Las dos se
 distinguen por su contenido, no por `schemaVersion`. Ver
 [`src/utils/respaldo.js`](src/utils/respaldo.js).

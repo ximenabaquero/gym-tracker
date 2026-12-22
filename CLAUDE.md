@@ -157,6 +157,12 @@ Un solo documento, `gym_tracker_state`, con `schemaVersion: 2` (contrato complet
 - La versión 2 se reconoce **por el contenido** (`esEstadoV2`), no por el número: las copias antiguas
   llevan `schemaVersion` 1 a 4 con otro formato.
 
+Al arrancar, `main.jsx` pide **almacenamiento persistente** (`utils/almacenamientoPersistente.js`,
+`navigator.storage.persist()`): concedido, el navegador no borra el historial cuando le falta
+espacio. Es silencioso (sin soporte o negado, la app sigue igual) y no se vuelve a pedir si ya
+está concedido, porque Firefox pregunta a la persona en cada llamada. Chrome lo concede según su
+criterio (app instalada, uso frecuente). Complementa al respaldo, no lo sustituye.
+
 Aparte, en claves propias:
 
 - `gym_theme` (`"dark"`|`"light"`), `gym_timer_auto` y `gym_sonido` (`true`/`false`), `gym_onboarded`,
@@ -184,6 +190,11 @@ hay config), `hooks/useProgreso.js` (sesión OTP por correo + fotos con signed U
   `usuario?.id`, no del objeto: Supabase entrega uno nuevo en cada renovación del token.
 - **El input de foto no lleva `capture`**: con él, Android e iOS abren directo la cámara trasera
   y no dejan elegir de la galería.
+- **`comprimirImagen` SIEMPRE devuelve la versión re-codificada**, aunque pese más que la
+  original: el lienzo no copia metadatos y es lo que garantiza que una foto del cuerpo no suba
+  con su EXIF (ubicación GPS incluida). No vuelvas a "usar el original si pesa menos": así era
+  antes, y subía el archivo con su GPS y con su formato real bajo un nombre `.jpg`.
+  Lo fija `utils/imagen.test.js`.
 
 - **Config**: `VITE_SUPABASE_URL` y `VITE_SUPABASE_ANON_KEY` en `.env.local` (ver `.env.example`)
   y en Vercel. Sin config, la pestaña muestra la guía y el resto de la app no se ve afectada.

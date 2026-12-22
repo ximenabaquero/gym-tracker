@@ -25,7 +25,7 @@ Se instala como app en el celular, tiene tema claro y oscuro, y trae tres planti
 
 | Comprobación | Resultado |
 |---|---|
-| Pruebas (`npm test -- --dir src`) | 349 de 349 pasan |
+| Pruebas (`npm test -- --dir src`) | 356 de 356 pasan |
 | Lint (`npm run lint`) | 0 errores |
 | Build (`npm run build`) | Correcto |
 | Vulnerabilidades en lo que usa la app | 0 |

@@ -1,5 +1,11 @@
 // Compresión de imágenes en el cliente antes de subirlas: reduce a un lado máximo
 // y re-encoda a JPEG. Una foto de móvil (~4 MB) queda en ~100-300 KB.
+//
+// SIEMPRE devuelve la versión re-codificada, aunque pese más que la original: el
+// lienzo no copia metadatos, así que es lo que garantiza que una foto del cuerpo no
+// suba con su EXIF (ubicación GPS, modelo del teléfono, fecha). Antes, si la
+// "compresión" salía más pesada, se subía el archivo original tal cual —con su EXIF,
+// y con su formato real (WebP, PNG…) bajo un nombre .jpg—.
 
 const LADO_MAX = 1200;
 const CALIDAD = 0.8;
@@ -16,11 +22,9 @@ export async function comprimirImagen(file, ladoMax = LADO_MAX, calidad = CALIDA
   canvas.getContext("2d").drawImage(bitmap, 0, 0, w, h);
   bitmap.close?.();
 
-  const blob = await new Promise((resolve, reject) => {
+  return await new Promise((resolve, reject) => {
     canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("No se pudo procesar la imagen"))), "image/jpeg", calidad);
   });
-  // Si por algún motivo la "compresión" sale más pesada que el original, usa el original.
-  return blob.size < file.size ? blob : file;
 }
 
 async function crearBitmap(file) {
